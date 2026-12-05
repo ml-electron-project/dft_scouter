@@ -34,3 +34,16 @@ test('large systems receive multi-node allocations and do not extrapolate unboun
   assert.match(runtimeEstimate(s,{...defaults,task:'levels'}).value,/密度計算のみ.*2ノード × 64物理コア/)
   assert.match(runtimeEstimate({...s,atoms:100001},defaults).value,/個別/)
 })
+
+test('optional CPU and memory use independent defaults and support cluster totals',async()=>{
+  const s=await load('water')
+  const base=runtimeEstimate(s,defaults)
+  assert.deepEqual(runtimeEstimate(s,defaults,{}),base)
+  assert.match(runtimeEstimate(s,defaults,{cores:2}).value,/5.4 秒.*合計2物理コア・RAM 16 GiB/)
+  assert.match(runtimeEstimate(s,defaults,{memoryGiB:32}).value,/3 秒 – 1.5 分.*合計4物理コア・RAM 32 GiB/)
+  assert.match(runtimeEstimate(s,defaults,{memoryGiB:8.5}).value,/メモリ要確認/)
+  assert.match(runtimeEstimate({...s,atoms:1000},defaults,{memoryGiB:512}).value,/合計128物理コア/)
+  for(const hardware of [{cores:0},{cores:2.5},{memoryGiB:NaN},{memoryGiB:-1}]) {
+    assert.match(runtimeEstimate(s,defaults,hardware).value,/入力値/)
+  }
+})

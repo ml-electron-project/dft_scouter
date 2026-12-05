@@ -34,7 +34,9 @@ function duration(seconds:number) {
   return Number((seconds/divisor).toPrecision(2))+' '+unit
 }
 
-export function runtimeEstimate(s:Structure,o:Options):Recommendation {
+export interface HardwareInput { cores?:number; memoryGiB?:number }
+
+export function runtimeEstimate(s:Structure,o:Options,hardwareInput:HardwareInput={}):Recommendation {
   const code=recommendedCode(s,o)
   const acc=o.priority==='accuracy'
   const title=t('DFT計算時間・想定マシン','DFT wall time and hardware')
@@ -43,6 +45,12 @@ export function runtimeEstimate(s:Structure,o:Options):Recommendation {
   const source=code==='OpenMX'?'https://openmx-square.org/openmx_man4.0/s27_2_dc-lno.html'
     : code==='PySCF'?'https://microsoft.github.io/skala/benchmarks/index.html':'https://github.com/aws-samples/hpc-applications/tree/main/apps/QuantumEspresso'
   const unavailable=(reason:string)=>({title,value:t('個別ベンチマークが必要','Pilot benchmark needed'),reason,check:pilot,source})
+  const {cores,memoryGiB}=hardwareInput
+  if ((cores!==undefined && (!Number.isSafeInteger(cores) || cores<1)) ||
+      (memoryGiB!==undefined && (!Number.isFinite(memoryGiB) || memoryGiB<=0))) {
+    return {title,value:t('入力値を確認してください','Check hardware inputs'),
+      reason:t('コア数は正の整数、メモリは0より大きい数で入力してください。','Enter a positive whole number of cores and a memory capacity greater than zero.'),check:'',source:''}
+  }
   if(s.partial) return unavailable(t('部分占有を具体的なスーパーセルに展開してから、原子数と必要メモリを見積もります。','Resolve partial occupations into an explicit supercell before sizing the run.'))
   let tier:Tier|undefined
   let detail:string
@@ -92,10 +100,29 @@ export function runtimeEstimate(s:Structure,o:Options):Recommendation {
   } else if(o.task==='levels' && code==='OpenMX') {
     scope=t('下記はDC-LNOで密度を求める段階のみ。スペクトル用の別計算は代表モデルのサイズを決めてから加算してください。','Density stage only. Add the separate spectral calculation once the representative model is sized.')
   } else if(o.task==='levels') scope=t('SCF 1回と収束後の分子軌道準位の読み出し。','One SCF followed by extraction of molecular orbital energies.')
-  const hardware=t(`${tier.nodes}ノード × ${tier.cores}物理コア・RAM ${tier.ram} GiB/ノード`,
+  const standard=t(`${tier.nodes}ノード × ${tier.cores}物理コア・RAM ${tier.ram} GiB/ノード`,
     `${tier.nodes} ${tier.nodes===1?'node':'nodes'} × ${tier.cores} physical cores, ${tier.ram} GiB RAM/node`)
+  let hardware=standard
+  let memoryNote=''
+  if(cores!==undefined || memoryGiB!==undefined) {
+    const referenceCores=tier.cores*tier.nodes
+    const referenceMemory=tier.ram*tier.nodes
+    const availableCores=cores ?? referenceCores
+    const availableMemory=memoryGiB ?? referenceMemory
+    const scale=0.2+0.8*referenceCores/availableCores
+    low*=scale
+    high*=scale
+    hardware=t(`合計${availableCores}物理コア・RAM ${availableMemory} GiB`,`${availableCores} physical cores, ${availableMemory} GiB RAM total`)
+    detail+=' '+t(`比較用の標準構成: ${standard}。同等CPUを仮定し、標準時間の20%を固定、80%をコア数に反比例させた概算です。メモリ容量による速度向上は仮定していません。`,
+      `Reference allocation: ${standard}. Assuming comparable CPUs, 20% of reference time is fixed and 80% scales inversely with total cores. Extra RAM alone does not reduce the projected time.`)
+    if(availableMemory<referenceMemory) {
+      memoryNote=t('メモリ要確認 · ','Check RAM · ')
+      detail+=' '+t(`指定RAMは標準割当の合計${referenceMemory} GiBを下回ります。時間はメモリ内に収まる場合の値です。試行計算でピーク使用量を確認してください。`,
+        `Available RAM is below the reference allocation of ${referenceMemory} GiB. This time assumes the job fits in memory; check peak usage in a pilot run.`)
+    }
+  }
   const stage=o.task==='levels' && code==='OpenMX'?t('密度計算のみ · ','Density stage only · '):''
-  return {title,value:stage+duration(low)+' – '+duration(high)+' · '+hardware,
+  return {title,value:memoryNote+stage+duration(low)+' – '+duration(high)+' · '+hardware,
     reason:t(`${s.atoms.toLocaleString('ja-JP')}原子、GPUなしのCPU計算機での概算経過時間（待ち行列を除く）。`,
       `Planning range for ${s.atoms.toLocaleString('en-US')} atoms on CPU only, excluding queue time. `)+scope+' '+detail+' '+
       t('時間帯とメモリ割当はアプリの仮定です。リンク先は計測条件の参考例です。','Time ranges and RAM allocations are app assumptions. The link provides a benchmark for context.'),

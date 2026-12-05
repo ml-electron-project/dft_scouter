@@ -56,7 +56,14 @@
     <div id="work" hidden><p id="status" role="status" aria-live="polite"></p><progress id="progress" max="1" value="0"></progress><button id="cancel" type="button" data-en="Cancel">中断</button></div>
     <section id="analysis" aria-label="解析結果" data-en-label="Analysis results" hidden>
       <div class="analysis-layout">
-        <div class="settings"><h2 data-en="Structure and settings">構造と計算条件</h2><div id="summary"></div><div id="controls"></div></div>
+        <div class="settings"><h2 data-en="Structure and settings">構造と計算条件</h2><div id="summary"></div><div id="controls"></div>
+          <details class="hardware-inputs">
+            <summary data-en="Runtime estimate (Optional)">所要時間の見積もり(Optional)</summary>
+            <p data-en="Enter the total resources available to this job across all nodes. Leave either field blank to use its standard allocation.">この計算に割り当てる全ノード合計の値を入力してください。空欄の項目には標準構成の値を使います。</p>
+            <label class="field"><span data-en="Physical CPU cores">CPU物理コア数</span><input id="hardware-cores" type="number" min="1" step="1" inputmode="numeric"></label>
+            <label class="field"><span data-en="Available memory (GiB)">使用可能メモリ（GiB）</span><input id="hardware-memory" type="number" min="0" step="any" inputmode="decimal"></label>
+          </details>
+        </div>
         <div class="report"><div class="report-head"><h2 data-en="Recommended settings">推奨レポート</h2><button id="copy" type="button" data-en="Copy Markdown">Markdownをコピー</button></div><div id="results"></div></div>
       </div>
     </section>

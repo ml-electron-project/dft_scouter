@@ -162,3 +162,9 @@ dialog textarea {display:block; width:min(60ch,72vw); height:48vh; margin:10px 0
 .format-help { margin-top:8px; color:var(--muted); font-size:.8rem }
 .format-help summary {cursor:pointer; width:fit-content}
 .format-help p {margin-top:5px}
+
+.hardware-inputs { margin-top:18px; border-top:1px solid var(--line); padding-top:12px; font-size:.85rem }
+.hardware-inputs summary { cursor:pointer; font-weight:650 }
+.hardware-inputs p { margin:8px 0; color:var(--muted) }
+.hardware-inputs .field { margin-top:8px }
+.hardware-inputs input[aria-invalid=true] { border-color:#a44530 }

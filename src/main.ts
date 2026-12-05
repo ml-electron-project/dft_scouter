@@ -165,8 +165,21 @@ function renderControls() {
   if (options.task==='optimize') controls.append(choice('緩和する対象',options.relaxCell?'cell':'atoms',[['atoms','原子位置'],['cell','原子位置＋セル']],v=>{options.relaxCell=v==='cell'}))
 }
 
+const coreInput=get<HTMLInputElement>('hardware-cores')
+const memoryInput=get<HTMLInputElement>('hardware-memory')
+
+function hardwareValue(input: HTMLInputElement) {
+  const value = input.value==='' && !input.validity.badInput ? undefined : input.valueAsNumber
+  const invalid = value!==undefined && (!Number.isFinite(value) || value<=0 || !input.validity.valid ||
+    (input===coreInput && !Number.isSafeInteger(value)))
+  input.setAttribute('aria-invalid',String(invalid))
+  return invalid ? NaN : value
+}
+
+for (const input of [coreInput,memoryInput]) input.oninput=()=>{ if(structure) renderResults() }
+
 function renderResults() {
-  const entries=[runtimeEstimate(structure,options), ...recommend(structure,options)]
+  const entries=[runtimeEstimate(structure,options,{cores:hardwareValue(coreInput),memoryGiB:hardwareValue(memoryInput)}), ...recommend(structure,options)]
   results.replaceChildren()
   const method = recommendedCode(structure,options)
   const taskName = {energy:'一点エネルギー',optimize:'構造最適化',levels:options.system==='molecule'?'分子軌道準位':'バンド'}[options.task]
@@ -183,13 +196,14 @@ function renderResults() {
     const head=el('summary')
     head.append(el('span',entry.title,'result-name'),el('strong',entry.value))
     const body=el('div',undefined,'explanation')
-    body.append(el('p',entry.reason),el('p',msg('確認方法 · ')+entry.check))
+    body.append(el('p',entry.reason))
+    if (entry.check) body.append(el('p',msg('確認方法 · ')+entry.check))
     if (/^https:\/\//.test(entry.source)) {
       const link=el('a',msg('公式資料 ↗'))
       link.href=entry.source; link.target='_blank'; link.rel='noreferrer'; body.append(link)
     }
     details.append(head,body); results.append(details)
-    paragraphs.push(`## ${entry.title}\n${entry.value}\n\n${entry.reason}\n\n${msg('確認方法 · ')}${entry.check}\n\n${entry.source}`)
+    paragraphs.push([`## ${entry.title}\n${entry.value}`,entry.reason,entry.check && msg('確認方法 · ')+entry.check,entry.source].filter(Boolean).join('\n\n'))
   }
   paragraphs.push(msg('## ご利用にあたって'), notices.map(line => '- ' + msg(line)).join('\n'))
   report=paragraphs.join('\n\n')
