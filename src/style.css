@@ -153,3 +153,9 @@ dialog button { padding: 6px 12px; border-radius: 5px; background: #fff; border:
 dialog {border:1px solid #a6b6a9; border-radius:12px; padding:20px; max-width:92vw}
 dialog textarea {display:block; width:min(60ch,72vw); height:48vh; margin:10px 0}
 @media(max-width:700px){#notice-list{grid-template-columns:1fr}}
+
+.mast-tools { display:flex; align-items:center; gap:clamp(12px,3vw,30px) }
+.language-switch { display:inline-flex; padding:2px; border:1px solid var(--line); border-radius:7px }
+.language-switch button { background:transparent; color:var(--muted); border:0; border-radius:4px; font-size:.8rem; padding:5px 9px; font-weight:600 }
+.language-switch button[aria-pressed=true] { background:var(--accent); color:white }
+@media(max-width:540px){.mast-tools .privacy{display:none}}

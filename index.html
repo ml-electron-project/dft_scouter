@@ -5,54 +5,60 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f6f7f2">
   <meta name="description" content="構造ファイルをブラウザで解析し、PySCF・Quantum ESPRESSOのDFT計算設定と収束確認の手順を提案します。">
-  <title>DFT Scouter — 構造からDFT計算の設定を調べる</title>
+  <title>DFT scountor</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <a class="skip" href="#upload">ファイルの選択へ</a>
+  <a class="skip" href="#upload" data-en="Skip to file selection">ファイルの選択へ</a>
   <header class="mast"><div class="shell mast-inner">
-    <a class="brand" href="./" aria-label="DFT Scouter ホーム"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>DFT<span>Scouter</span></a>
-    <span class="privacy"><i aria-hidden="true"></i> ローカル処理</span>
+    <a class="brand" href="./" aria-label="DFT scountor ホーム" data-en-label="DFT scountor home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>DFT <span>scountor</span></a>
+    <div class="mast-tools">
+      <span class="privacy"><i aria-hidden="true"></i><span data-en="Local processing">ローカル処理</span></span>
+      <div class="language-switch" role="group" aria-label="表示言語" data-en-label="Language">
+        <button type="button" data-language="ja" lang="ja" aria-label="日本語" aria-pressed="true">JP</button>
+        <button type="button" data-language="en" lang="en" aria-label="English" aria-pressed="false">EN</button>
+      </div>
+    </div>
   </div></header>
   <main class="shell">
     <section class="intro" aria-labelledby="hero-title">
       <div class="intro-content">
-        <h1 id="hero-title">構造から、<br><span>DFT計算の設定へ。</span></h1>
-        <p class="lead">分子や結晶の構造を読み込み、用途に合った基底関数・汎関数・k点などの計算条件を調べられます。</p>
+        <h1 id="hero-title">DFT scountor</h1>
+        <p class="lead" data-en="Select a molecule or crystal structure to find basis sets, functionals and k-point settings for your calculation.">分子や結晶の構造を読み込み、用途に合った基底関数・汎関数・k点などの計算条件を調べられます。</p>
         <div id="upload">
-          <input class="file-input" id="file" type="file" aria-label="構造ファイルを選択">
+          <input class="file-input" id="file" type="file" aria-label="構造ファイルを選択" data-en-label="Choose a structure file">
           <label class="drop" for="file" id="drop" tabindex="-1">
             <span class="upload-icon" aria-hidden="true"><span>↑</span></span>
-            <span class="drop-body"><strong>構造ファイルを選択</strong><small>または、ここにドラッグ＆ドロップ</small></span>
+            <span class="drop-body"><strong data-en="Choose a structure file">構造ファイルを選択</strong><small data-en="or drag and drop it here">または、ここにドラッグ＆ドロップ</small></span>
             <span class="drop-arrow" aria-hidden="true">↗</span>
           </label>
-          <div class="formats" aria-label="対応形式">XYZ <b>·</b> extXYZ <b>·</b> CIF <b>·</b> POSCAR / CONTCAR</div>
+          <div class="formats" aria-label="対応形式" data-en-label="Supported formats">XYZ <b>·</b> extXYZ <b>·</b> CIF <b>·</b> POSCAR / CONTCAR</div>
         </div>
       </div>
       <figure class="crystal-figure">
-        <div class="figure-head"><span class="element">Si</span><div><strong>シリコン結晶</strong><small>ダイヤモンド構造</small></div></div>
-        <canvas class="lattice" data-model="crystal" role="img" aria-label="立方単位胞に配置したシリコン原子と四面体結合の模式図"></canvas>
+        <div class="figure-head"><span class="element">Si</span><div><strong data-en="Silicon crystal">シリコン結晶</strong><small data-en="Diamond cubic">ダイヤモンド構造</small></div></div>
+        <canvas class="lattice" data-model="crystal" role="img" aria-label="立方単位胞に配置したシリコン原子と四面体結合の模式図" data-en-label="Silicon atoms and tetrahedral bonds in a cubic unit cell"></canvas>
         <div class="figure-foot"><span>Si — Diamond cubic</span><span>Fd3̅m</span></div>
       </figure>
     </section>
     <section id="samples" class="samples" aria-labelledby="sample-title">
-      <h2 id="sample-title">サンプルで試す</h2>
+      <h2 id="sample-title" data-en="Try a sample">サンプルで試す</h2>
       <div class="sample-grid">
-        <button type="button" class="sample" data-sample="water"><canvas data-model="water" aria-hidden="true"></canvas><span><strong>水分子</strong><small>H₂O <i>·</i> 分子</small></span><b aria-hidden="true">↗</b></button>
-        <button type="button" class="sample" data-sample="si"><canvas data-model="si" aria-hidden="true"></canvas><span><strong>シリコン</strong><small>Si <i>·</i> 半導体</small></span><b aria-hidden="true">↗</b></button>
-        <button type="button" class="sample" data-sample="al"><canvas data-model="al" aria-hidden="true"></canvas><span><strong>アルミニウム</strong><small>Al <i>·</i> 金属</small></span><b aria-hidden="true">↗</b></button>
+        <button type="button" class="sample" data-sample="water"><canvas data-model="water" aria-hidden="true"></canvas><span><strong data-en="Water">水分子</strong><small>H₂O <i>·</i> <span data-en="Molecule">分子</span></small></span><b aria-hidden="true">↗</b></button>
+        <button type="button" class="sample" data-sample="si"><canvas data-model="si" aria-hidden="true"></canvas><span><strong data-en="Silicon">シリコン</strong><small>Si <i>·</i> <span data-en="Semiconductor">半導体</span></small></span><b aria-hidden="true">↗</b></button>
+        <button type="button" class="sample" data-sample="al"><canvas data-model="al" aria-hidden="true"></canvas><span><strong data-en="Aluminum">アルミニウム</strong><small>Al <i>·</i> <span data-en="Metal">金属</span></small></span><b aria-hidden="true">↗</b></button>
       </div>
     </section>
-    <aside id="usage-notes" aria-labelledby="notice-title"><h2 id="notice-title">ご利用にあたって</h2><ul id="notice-list"></ul></aside>
-    <div id="work" hidden><p id="status" role="status" aria-live="polite"></p><progress id="progress" max="1" value="0"></progress><button id="cancel" type="button">中断</button></div>
-    <section id="analysis" aria-label="解析結果" hidden>
+    <aside id="usage-notes" aria-labelledby="notice-title"><h2 id="notice-title" data-en="Usage notes">ご利用にあたって</h2><ul id="notice-list"></ul></aside>
+    <div id="work" hidden><p id="status" role="status" aria-live="polite"></p><progress id="progress" max="1" value="0"></progress><button id="cancel" type="button" data-en="Cancel">中断</button></div>
+    <section id="analysis" aria-label="解析結果" data-en-label="Analysis results" hidden>
       <div class="analysis-layout">
-        <div class="settings"><h2>構造と計算条件</h2><div id="summary"></div><div id="controls"></div></div>
-        <div class="report"><div class="report-head"><h2>推奨レポート</h2><button id="copy" type="button">Markdownをコピー</button></div><div id="results"></div></div>
+        <div class="settings"><h2 data-en="Structure and settings">構造と計算条件</h2><div id="summary"></div><div id="controls"></div></div>
+        <div class="report"><div class="report-head"><h2 data-en="Recommended settings">推奨レポート</h2><button id="copy" type="button" data-en="Copy Markdown">Markdownをコピー</button></div><div id="results"></div></div>
       </div>
     </section>
   </main>
-  <footer class="shell foot"><span>DFT Scouter</span><span>PySCF / Quantum ESPRESSO</span></footer>
+  <footer class="shell foot"><span>DFT scountor</span><span>PySCF / Quantum ESPRESSO</span></footer>
   <script type="module" src="/src/main.ts"></script>
   <script type="module">
     // The silicon figure shows all diamond-cubic lattice sites in one conventional cell.

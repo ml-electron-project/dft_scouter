@@ -1,3 +1,4 @@
+import { msg, t, setLanguage, type Language } from './language'
 import '@fontsource-variable/space-grotesk/index.css'
 import type { Structure } from './parser'
 import { recommend } from './rules'
@@ -14,7 +15,8 @@ const results = get('results')
 const status = get('status')
 const progress = get<HTMLProgressElement>('progress')
 const copy = get<HTMLButtonElement>('copy')
-const copyLabel = copy.innerHTML
+const copyLabel = () => msg('Markdownをコピー')
+let statusMessage = ''
 let worker: Worker | undefined
 let structure: Structure
 let options: Options
@@ -33,7 +35,8 @@ function stop(message: string) {
   worker?.terminate()
   worker = undefined
   get('work').hidden = false
-  status.textContent = message
+  statusMessage = message
+  status.textContent = msg(message)
   progress.hidden = true
   get('cancel').hidden = true
 }
@@ -74,16 +77,16 @@ function renderSummary() {
   const root = get('summary')
   const cell = structure.cell?.map(row => Math.hypot(...row).toFixed(3)).join(' × ')
   root.replaceChildren(el('strong', structure.formula), el('p', fileName),
-    el('p', `${structure.format} · ${structure.atoms.toLocaleString('ja-JP')} 原子`))
-  if (structure.asymmetricSites !== undefined) root.append(el('p', `非対称単位 ${structure.asymmetricSites} サイト · 展開後 ${structure.atoms} サイト`))
-  if (cell) root.append(el('p', `格子長  ${cell} Å`))
-  if (structure.reference) root.append(el('p', `参照構造と一致 · ${structure.reference === 'Si' ? 'Si ダイヤモンド構造' : 'Al 面心立方構造'}`))
-  for (const warning of structure.warnings) root.append(el('p', warning, 'notice'))
+    el('p', `${msg(structure.format)} · ${structure.atoms.toLocaleString(document.documentElement.lang)} ${t('原子', 'atoms')}`))
+  if (structure.asymmetricSites !== undefined) root.append(el('p', t(`非対称単位 ${structure.asymmetricSites} サイト · 展開後 ${structure.atoms} サイト`, `Asymmetric sites: ${structure.asymmetricSites} · Expanded sites: ${structure.atoms}`)))
+  if (cell) root.append(el('p', `${t("格子長","Lattice lengths")}  ${cell} Å`))
+  if (structure.reference) root.append(el('p', `${t("参照構造と一致","Reference match")} · ${structure.reference === 'Si' ? msg('Si ダイヤモンド構造') : msg('Al 面心立方構造')}`))
+  for (const warning of structure.warnings) root.append(el('p', msg(warning), 'notice'))
 }
 
 function choice<T extends string>(legend: string, current:T, items: readonly (readonly [T,string])[], set:(v:T)=>void) {
   const field = el('fieldset')
-  field.append(el('legend', legend))
+  field.append(el('legend', msg(legend)))
   const group = el('div', undefined, 'choices')
   for (const [v,label] of items) {
     const node = el('label')
@@ -93,7 +96,7 @@ function choice<T extends string>(legend: string, current:T, items: readonly (re
     input.checked = current === v
     input.value = v
     input.onchange = () => { set(v); renderResults() }
-    node.append(input, el('span',label))
+    node.append(input, el('span',msg(label)))
     group.append(node)
   }
   field.append(group)
@@ -105,10 +108,10 @@ function numeric(label:string, key:'charge'|'multiplicity') {
   input.type='number'
   input.step='1'
   if (key === 'multiplicity') input.min='1'
-  input.placeholder='未指定'
+  input.placeholder=msg('未指定')
   input.value=options[key]?.toString() ?? ''
   input.oninput=()=>{ options[key] = input.validity.valid && input.value.length ? input.valueAsNumber : null; renderResults() }
-  field.append(el('span',label),input)
+  field.append(el('span',msg(label)),input)
   return field
 }
 function renderControls() {
@@ -133,7 +136,7 @@ function renderControls() {
   }
   controls.append(choice('電子的性質',options.electronic,[['unknown','不明'],['metal','金属'],['insulator','半導体・絶縁体']],v=>{ options.electronic=v; electronicEdited=true }))
   const axes = el('fieldset')
-  axes.append(el('legend','周期方向'))
+  axes.append(el('legend',msg('周期方向')))
   const group = el('div',undefined,'choices')
   for (const [i,axis] of ['a','b','c'].entries()) {
     const label=el('label'), input=el('input')
@@ -155,41 +158,41 @@ function renderResults() {
   results.replaceChildren()
   const method = options.system==='molecule'?'PySCF':'Quantum ESPRESSO'
   const taskName = {energy:'一点エネルギー',optimize:'構造最適化',levels:options.system==='molecule'?'分子軌道準位':'バンド'}[options.task]
-  const conditions = [method,taskName,options.priority==='speed'?'速度重視':'精度重視']
-  if(options.system==='periodic') conditions.push(({unknown:'電子的性質は不明',metal:'金属',insulator:'半導体・絶縁体'})[options.electronic],
-    '周期方向 '+['a','b','c'].filter((_,i)=>options.pbc[i]).join('・'))
-  if(options.system==='periodic') conditions.push(electronicEdited ? '電子的性質は利用者が指定' : structure.reference ? '電子的性質は参照結晶から推定' : '電子的性質は未判定')
-  else conditions.push(`全電荷 ${options.charge ?? '未指定'}、多重度 ${options.multiplicity ?? '未指定'}`)
-  const paragraphs=[`# DFT Scouter · ${structure.formula}`, `入力: ${fileName}（${structure.format}、${structure.atoms} 原子）`,conditions.join(' / '),...structure.warnings]
+  const conditions = [method,msg(taskName),msg(options.priority==='speed'?'速度重視':'精度重視')]
+  if(options.system==='periodic') conditions.push(msg(({unknown:'電子的性質は不明',metal:'金属',insulator:'半導体・絶縁体'})[options.electronic]),
+    msg('周期方向 ')+['a','b','c'].filter((_,i)=>options.pbc[i]).join(msg('・')))
+  if(options.system==='periodic') conditions.push(msg(electronicEdited ? '電子的性質は利用者が指定' : structure.reference ? '電子的性質は参照結晶から推定' : '電子的性質は未判定'))
+  else conditions.push(`${msg('全電荷')} ${options.charge ?? msg('未指定')} · ${msg('スピン多重度')} ${options.multiplicity ?? msg('未指定')}`)
+  const paragraphs=[`# DFT scountor · ${structure.formula}`, `${t("入力","Input")}: ${fileName} (${msg(structure.format)}, ${structure.atoms} ${t('原子', 'atoms')})`,conditions.join(' / '),...structure.warnings.map(msg)]
   results.append(el('p',conditions.join(' · '),'condition-summary'))
   for (const entry of entries) {
     const details=el('details',undefined,'result-row')
     const head=el('summary')
     head.append(el('span',entry.title,'result-name'),el('strong',entry.value))
     const body=el('div',undefined,'explanation')
-    body.append(el('p',entry.reason),el('p','確認方法 · '+entry.check))
+    body.append(el('p',entry.reason),el('p',msg('確認方法 · ')+entry.check))
     if (/^https:\/\//.test(entry.source)) {
-      const link=el('a','公式資料 ↗')
+      const link=el('a',msg('公式資料 ↗'))
       link.href=entry.source; link.target='_blank'; link.rel='noreferrer'; body.append(link)
     }
     details.append(head,body); results.append(details)
-    paragraphs.push(`## ${entry.title}\n${entry.value}\n\n${entry.reason}\n\n確認方法 · ${entry.check}\n\n${entry.source}`)
+    paragraphs.push(`## ${entry.title}\n${entry.value}\n\n${entry.reason}\n\n${msg('確認方法 · ')}${entry.check}\n\n${entry.source}`)
   }
-  paragraphs.push('## ご利用にあたって', notices.map(line => '- ' + line).join('\n'))
+  paragraphs.push(msg('## ご利用にあたって'), notices.map(line => '- ' + msg(line)).join('\n'))
   report=paragraphs.join('\n\n')
   clearTimeout(copyTimeout)
-  copy.innerHTML=copyLabel
+  copy.textContent=copyLabel()
 }
 copy.onclick=async()=>{
   try {
     await navigator.clipboard.writeText(report)
-    copy.textContent='コピーしました'
+    copy.textContent=msg('コピーしました')
     clearTimeout(copyTimeout)
-    copyTimeout=setTimeout(()=>{copy.innerHTML=copyLabel},2200)
+    copyTimeout=setTimeout(()=>{copy.textContent=copyLabel()},2200)
   } catch {
-    const dialog=el('dialog'), area=el('textarea'), close=el('button','閉じる')
-    area.value=report; area.readOnly=true; area.setAttribute('aria-label','Markdownレポート')
-    dialog.append(el('p','全文を選択してコピーしてください。'),area,close)
+    const dialog=el('dialog'), area=el('textarea'), close=el('button',msg('閉じる'))
+    area.value=report; area.readOnly=true; area.setAttribute('aria-label',msg('Markdownレポート'))
+    dialog.append(el('p',msg('全文を選択してコピーしてください。')),area,close)
     document.body.append(dialog); dialog.onclose=()=>dialog.remove()
     close.onclick=()=>dialog.close(); dialog.showModal(); area.select()
   }
@@ -207,4 +210,32 @@ for(const button of document.querySelectorAll<HTMLElement>('[data-sample]')) but
   read(new File([sample.content], sample.name))
 }
 
-get('notice-list').replaceChildren(...notices.map(line => el('li',line)))
+const staticText = [...document.querySelectorAll<HTMLElement>('[data-en]')].map(node => ({node, ja:node.textContent ?? '', en:node.dataset.en!}))
+const staticLabels = [...document.querySelectorAll<HTMLElement>('[data-en-label]')].map(node => ({node, ja:node.getAttribute('aria-label')!, en:node.dataset.enLabel!}))
+const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-language]')]
+
+function applyLanguage(language: Language) {
+  setLanguage(language)
+  document.documentElement.lang = language
+  for (const item of staticText) item.node.textContent = item[language]
+  for (const item of staticLabels) item.node.setAttribute('aria-label', item[language])
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.language === language))
+  status.textContent = msg(statusMessage)
+  get('notice-list').replaceChildren(...notices.map(line => el('li', msg(line))))
+  if (!analysis.hidden && structure) {
+    const expanded = [...results.querySelectorAll('details')].map(row => row.open)
+    renderSummary()
+    renderControls()
+    renderResults()
+    results.querySelectorAll('details').forEach((row,i) => { row.open = expanded[i] })
+  }
+}
+
+for (const button of buttons) button.onclick = () => {
+  const language = button.dataset.language === 'en' ? 'en' : 'ja'
+  applyLanguage(language)
+  try { localStorage.setItem('dft-language', language) } catch { /* Storage is optional. */ }
+}
+let initialLanguage: Language = 'ja'
+try { if (localStorage.getItem('dft-language') === 'en') initialLanguage = 'en' } catch { /* Use the default. */ }
+applyLanguage(initialLanguage)
