@@ -170,10 +170,10 @@ function renderResults() {
   const method = recommendedCode(structure,options)
   const taskName = {energy:'一点エネルギー',optimize:'構造最適化',levels:options.system==='molecule'?'分子軌道準位':'バンド'}[options.task]
   const conditions = [method,msg(taskName),msg(options.priority==='speed'?'速度重視':'精度重視')]
-  if(options.system==='periodic') conditions.push(msg(({unknown:'電子的性質は不明',metal:'金属',insulator:'半導体・絶縁体'})[options.electronic]),
+  if(options.system==='periodic') conditions.push(msg(({unknown:t('不明（軽量推定）','Unknown (quick estimate)'),metal:'金属',insulator:'半導体・絶縁体'})[options.electronic]),
     msg('周期方向 ')+['a','b','c'].filter((_,i)=>options.pbc[i]).join(msg('・')))
-  if(options.system==='periodic') conditions.push(msg(electronicEdited ? '電子的性質は利用者が指定' : structure.reference ? '電子的性質は参照結晶から推定' : '電子的性質は未判定'))
-  else conditions.push(`${msg('全電荷')} ${options.charge ?? msg('未指定')} · ${msg('スピン多重度')} ${options.multiplicity ?? msg('未指定')}`)
+  if(options.system==='periodic' && options.electronic!=='unknown') conditions.push(msg(electronicEdited ? '電子的性質は利用者が指定' : structure.reference ? '電子的性質は参照結晶から推定' : '電子的性質は未判定'))
+  if(options.system==='molecule') conditions.push(`${msg('全電荷')} ${options.charge ?? msg('未指定')} · ${msg('スピン多重度')} ${options.multiplicity ?? msg('未指定')}`)
   const paragraphs=[`# DFT scountor · ${structure.formula}`, `${t("入力","Input")}: ${fileName} (${msg(structure.format)}, ${structure.atoms} ${t('原子', 'atoms')})`,conditions.join(' / '),...structure.warnings.map(msg)]
   if (structure.slab) paragraphs.push(slabEvidence())
   results.append(el('p',conditions.join(' · '),'condition-summary'))

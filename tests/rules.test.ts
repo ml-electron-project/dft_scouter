@@ -84,3 +84,24 @@ test('slab settings follow the selected axes including user overrides',()=>{
   assert.match(result.at(-1)!.value,/a$/)
   assert.ok(!recommend(slab,bulk).some(row=>row.title==='表面・薄膜モデル'))
 })
+
+test('unknown triggers a local estimate and explicit choices bypass inference',()=>{
+  const unknown={...bulk,electronic:'unknown' as const}
+  const run=(counts:Record<string,number>)=>recommend({...crystal,counts},unknown)
+  assert.equal(run({Fe:1,Ni:1})[0].value,'金属候補')
+  for(const counts of [{Ga:1,As:1},{Na:1,Cl:1}] as Record<string,number>[]) {
+    const rows=run(counts)
+    assert.equal(rows[0].value,'半導体・絶縁体候補')
+    assert.match(rows.find(r=>r.title==='電子占有')!.value,/予備SCF/)
+  }
+  assert.equal(run({V:1,O:2})[0].value,'判定保留')
+  for(const counts of [{C:1},{Og:1,O:1},{C:1,H:1}] as Record<string,number>[]) assert.equal(run(counts)[0].value,'判定保留')
+  assert.equal(run({Fe:1000,Ni:1000})[0].reason,run({Fe:1,Ni:1})[0].reason)
+  assert.equal(recommend({...crystal,reference:'Al'},unknown)[0].value,'金属候補')
+  assert.equal(recommend({...crystal,slab:{axis:2}},unknown)[0].value,'判定保留')
+  assert.equal(recommend(crystal,{...unknown,pbc:[true,true,false]})[0].value,'判定保留')
+  assert.ok(recommend({...crystal,partial:true},unknown).some(r=>r.value==='判定保留'))
+  assert.ok(!recommend({...crystal,counts:{Fe:1,Ni:1}},{...bulk,electronic:'insulator'}).some(r=>r.title.includes('軽量推定')))
+  assert.ok(!recommend(water,molecule).some(r=>r.title.includes('軽量推定')))
+  assert.equal(recommend({...crystal,counts:{Ni:500,Fe:500},atoms:1000},unknown)[0].value,'金属候補')
+})

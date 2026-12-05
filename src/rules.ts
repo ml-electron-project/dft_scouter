@@ -1,3 +1,4 @@
+import { estimateElectronic, type Estimate } from './electronic'
 import { msg, t } from './language'
 import type { Structure } from './parser'
 import efficiency from './data/efficiency.json'
@@ -87,7 +88,7 @@ function mesh(cell: number[][] | null, axes: boolean[], spacing: number) {
   return reciprocal.map((v, i) => axes[i] ? Math.max(1, Math.ceil(2*Math.PI*Math.hypot(...v)/(volume*spacing))) : 1)
 }
 
-function periodic(s: Structure, o: Options): Recommendation[] {
+function periodic(s: Structure, o: Options, estimate?: Estimate): Recommendation[] {
   const acc = o.priority === 'accuracy'
   const table: Record<string, Potential> = acc ? precision : efficiency
   const family = 'SSSP 1.3.0 PBE ' + (acc ? 'Precision' : 'Efficiency')
@@ -104,11 +105,15 @@ function periodic(s: Structure, o: Options): Recommendation[] {
       complete ? msg('構成元素のSSSP推奨値から、波動関数と電荷密度それぞれの最大値を採用しました。') : msg('表にない元素の擬ポテンシャルを選び、推奨値をそろえてください。'),
       msg('k点を固定し、両カットオフを上げたときのエネルギー差・力・応力を用途に応じて確認してください。'), sssp),
   ]
-  const spacing = o.electronic === 'insulator' ? (acc ? 0.15 : 0.25) : (acc ? 0.12 : 0.18)
+  const character = estimate?.character ?? o.electronic
+  const spacing = character === 'insulator' ? (acc ? 0.15 : 0.25) : (acc ? 0.12 : 0.18)
   const grid = mesh(s.cell, o.pbc, spacing)
   rows.push(entry(msg('SCFのk点'), grid ? grid.join(' × ') + msg(' · Γ中心') : msg('格子ベクトルを確認'), grid ? msg('目標間隔 ') + spacing + msg(' Å⁻¹ を目安に、各逆格子ベクトル長を間隔で割って切り上げました。非周期方向は1点です。') : msg('逆格子を得るために、独立な3本の格子ベクトルが必要です。'), msg('QEの自動メッシュではシフトを 0 0 0 に指定し、周期方向を一段密にして目的量を比較してください。'), qe))
-  if (o.electronic === 'insulator') rows.push(entry(msg('電子占有'), "occupations = 'fixed'", msg('ギャップを持つ系として、整数占有でSCFを始めます。'), msg('バンド端がフェルミ準位を横切る場合は電子的性質を再評価してください。'), qe))
-  else rows.push(entry(msg('電子占有'), o.electronic === 'metal' ? 'cold smearing · 0.01 Ry' : msg('予備SCF · cold smearing 0.01 Ry'), o.electronic === 'metal' ? msg('金属のフェルミ面近傍を滑らかにするため、occupations=smearing、smearing=mv を使います。') : msg('電子的性質が不明のため、幅 degauss を持つ予備計算から始めます。'), msg('k点を密にし、degauss を半減してエネルギーと力を比較してください。電子的性質はバンド交差とDOSの両方で確認します。'), qe))
+  if (estimate?.character === 'insulator' && !estimate.reference) rows.push(entry(msg('電子占有'),msg('予備SCF · cold smearing 0.01 Ry'),
+    t('非金属候補ですが、初回は小幅のスメアリングで占有を確認します。','For this tentative nonmetal, check occupations with a small smearing width first.'),
+    t('密なk点でギャップと電子数を確認してから整数占有に切り替えてください。','Confirm a gap and electron count on a denser mesh before switching to fixed occupations.'),qe))
+  else if (character === 'insulator') rows.push(entry(msg('電子占有'), "occupations = 'fixed'", msg('ギャップを持つ系として、整数占有でSCFを始めます。'), msg('バンド端がフェルミ準位を横切る場合は電子的性質を再評価してください。'), qe))
+  else rows.push(entry(msg('電子占有'), character === 'metal' ? 'cold smearing · 0.01 Ry' : msg('予備SCF · cold smearing 0.01 Ry'), character === 'metal' ? msg('金属のフェルミ面近傍を滑らかにするため、occupations=smearing、smearing=mv を使います。') : msg('電子的性質が不明のため、幅 degauss を持つ予備計算から始めます。'), msg('k点を密にし、degauss を半減してエネルギーと力を比較してください。電子的性質はバンド交差とDOSの両方で確認します。'), qe))
   if (o.task === 'levels') rows.push(entry(msg('バンド分散'), 'scf → bands → bands.x', msg('均一メッシュで収束した密度を使い、次に対称線に沿って固有値を求めます。'), msg('結晶相と逆格子の座標規約に合う対称線経路を文献と照合し、空バンド数 nbnd を増やして必要なエネルギー範囲を含めてください。'), 'https://www.quantum-espresso.org/Doc/pw_user_guide/node10.html'))
   else if (o.task === 'optimize') rows.push(entry(msg('構造最適化'), o.relaxCell ? msg('vc-relax · 原子位置とセル') : msg('relax · 原子位置'), o.relaxCell ? msg('セル形状と体積を含めて最適化するため、力と応力を評価します。') : msg('格子を固定し、力に沿って原子位置を更新します。'), o.relaxCell && o.pbc.some(v => !v) ? msg('cell_dofree で物理的に緩和する方向を指定し、真空厚を固定してください。') : msg('最大力と全エネルギー差を確認し、セル緩和ではカットオフに対する残留応力も確認してください。'), qe))
   else rows.push(entry(msg('一点エネルギー'), "calculation = 'scf'", msg('固定した原子位置と格子で全エネルギーを求めます。'), msg('比較する構造間で擬ポテンシャル、カットオフ、k点密度をそろえてください。'), qe))
@@ -154,8 +159,9 @@ function localizedOrbitals(s: Structure, o: Options): Recommendation[] {
 }
 
 export function recommend(structure: Structure, options: Options): Recommendation[] {
+  const estimate = options.system==='periodic' && options.electronic==='unknown' ? estimateElectronic(structure,options.pbc) : undefined
   const rows = recommendedCode(structure,options)==='OpenMX' ? localizedOrbitals(structure,options)
-    : options.system === 'periodic' ? periodic(structure, options) : molecule(structure, options)
+    : options.system === 'periodic' ? periodic(structure, options, estimate) : molecule(structure, options)
   if (options.system==='periodic' && options.pbc.filter(Boolean).length===2) {
     const axis='abc'[options.pbc.indexOf(false)]
     rows.push(entry(t('表面・薄膜モデル','Surface or thin-film model'),
@@ -164,6 +170,11 @@ export function recommend(structure: Structure, options: Options): Recommendatio
       t('k点を使う計算では面外を1点にします。非対称スラブでは双極子補正の必要性も確認してください。','For k-sampled calculations use one point out of plane. Check whether an asymmetric slab needs a dipole correction.'),
       recommendedCode(structure,options)==='OpenMX' ? openmxKeywords : qe))
   }
+  if (estimate) rows.unshift(entry(t('電子的性質の軽量推定','Electronic character estimate'),
+    estimate.character==='metal' ? t('金属候補','Likely metal') : estimate.character==='insulator' ? t('半導体・絶縁体候補','Likely semiconductor or insulator') : t('判定保留','Inconclusive'),
+    estimate.reason,
+    t('同じ組成でも結晶相、磁気秩序、圧力で結果が変わります。予備SCFの後、k点を密にしてバンド交差とフェルミ準位近傍の状態密度を確認してください。','Polymorph, magnetic order and pressure can change the result at fixed composition. After a preliminary SCF, refine the k mesh and check band crossings and the DOS near the Fermi level.'),
+    estimate.source))
   if (structure.partial) rows.unshift(entry(msg('部分占有'), msg('占有配置のモデル化が必要'), msg('各サイトを明示的な原子または空孔として定義してから計算条件を確定します。'), msg('実験占有率を再現する秩序構造・スーパーセルを作成し、複数配置の結果を比較してください。'), qe))
   return rows
 }
