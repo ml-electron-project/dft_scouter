@@ -1,0 +1,82 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { parseStructure } from '../src/parser.ts'
+
+const parse=(text:string,name='data.xyz')=>parseStructure(new Blob([text]),name)
+const cell='4.05 0 0\n0 4.05 0\n0 0 4.05'
+const fcc='0 0 0\n0 .5 .5\n.5 0 .5\n.5 .5 0'
+const cifHead=`data_test
+_cell_length_a 4.0(2)
+_cell_length_b 4
+_cell_length_c 4
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+`
+const sites=`loop_
+_atom_site_label
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+`
+
+test('XYZ counts one frame, validates truncation and fractional flags',async()=>{
+  const s=await parse('3\nwater\nO 0 0 0\nH 1 0 0\nH 0 1 0\n3\nwater')
+  assert.deepEqual(s.counts,{O:1,H:2})
+  assert.equal(s.atoms,3)
+  assert.equal(s.formula,'H2O')
+  assert.deepEqual(s.pbc,[false,false,false])
+  assert.match(s.warnings.join(''),/先頭/)
+  await assert.rejects(parse('2\n\nO 0 0 0'),/足りません/)
+  await assert.rejects(parse('1\npbc="T F F"\nC 1 2 3'),/Lattice/)
+})
+
+test('extXYZ respects schema offsets and pbc',async()=>{
+  const s=await parse('1\nLattice="4 0 0 0 4 0 0 0 15" Properties=id:I:1:pos:R:3:species:S:1 pbc="T T F"\n42 1 2 3 C')
+  assert.deepEqual(s.cell,[[4,0,0],[0,4,0],[0,0,15]])
+  assert.deepEqual(s.pbc,[true,true,false])
+  assert.equal(s.formula,'C')
+})
+test('POSCAR conventional references require motif, lattice, chemistry',async()=>{
+  const al=(c:string,sites:string)=>parse(`Al\n1\n${c}\nAl\n4\nSelective dynamics\nDirect\n${sites}`,'POSCAR')
+  assert.equal((await al(cell,fcc)).reference,'Al')
+  assert.equal((await al(cell.replace('4.05','5.80'),fcc)).reference,undefined)
+  assert.equal((await al(cell,fcc.replace('.5 .5 0','.1 .2 0'))).reference,undefined)
+  const siliconC=cell.replaceAll('4.05','5.431')
+  const si=await parse(`Si\n1\n${siliconC}\nSi\n8\nD\n${fcc}\n.25 .25 .25\n.25 .75 .75\n.75 .25 .75\n.75 .75 .25`,'CONTCAR')
+  assert.equal(si.reference,'Si')
+  await assert.rejects(parse(`Al\n1\n${cell}\n4\nD\n${fcc}`,'POSCAR'),/元素名/)
+})
+test('POSCAR negative target volume scales Cartesian coordinates and cell',async()=>{
+  const s=await parse(`Al\n-64\n1 0 0\n0 1 0\n0 0 1\nAl\n4\nCartesian\n${fcc}`,'POSCAR')
+  assert.deepEqual(s.cell,[[4,0,0],[0,4,0],[0,0,4]])
+  assert.equal(s.reference,'Al')
+})
+test('CIF operations may follow sites and deduplicate special positions',async()=>{
+  const s=await parse(cifHead+sites+`_atom_site_occupancy
+O1 .25 0 0 .5
+C2 0 0 0 1
+loop_
+_space_group_symop_operation_xyz
+'x,y,z'
+'-x,-y,-z'
+`,'x.cif')
+  assert.equal(s.atoms,3)
+  assert.equal(s.asymmetricSites,2)
+  assert.equal(s.partial,true)
+  assert.deepEqual(s.counts,{O:1,C:1})
+})
+test('CIF needs symmetry for counts; supports declared multiplicity',async()=>{
+  await assert.rejects(parse(cifHead+sites+'O1 0 0 0','x.cif'),/対称操作とサイト多重度/)
+  const s=await parse(cifHead+sites+'_atom_site_symmetry_multiplicity\nO1 0 0 0 4','x.cif')
+  assert.equal(s.atoms,4)
+})
+test('streaming parser handles a line split over chunk boundaries',async()=>{
+  const prefix='1\n'
+  const text=prefix+'a'.repeat(512*1024-6)+'\nSi 1 2 3\n'
+  const progress:number[]=[]
+  const s=await parseStructure(new Blob([text]),'x.xyz',n=>progress.push(n))
+  assert.equal(s.formula,'Si')
+  assert.equal(progress.at(-1),1)
+  assert.ok(progress.some(n=>n>0&&n<1))
+})
