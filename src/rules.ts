@@ -44,13 +44,15 @@ function spinSetting(structure: Structure, { charge, multiplicity }: Options) {
   return entry(msg('電荷とスピン'), (spin === 0 ? msg('RKS（閉殻の候補）') : msg('UKS（開殻）')) + ' · spin = ' + spin, msg('指定した多重度から PySCF の mol.spin = 2S = 多重度 − 1 を設定します。'), spin === 0 ? msg('開殻一重項が疑われる系では、軌道の安定性と別の初期スピン配置も比較してください。') : msg('初期スピン配置を変え、収束したエネルギーと ⟨S²⟩ を比較してください。'), gto)
 }
 
+export function lacksDefaultBasis(symbol: string) {
+  const z=atomicNumber(symbol)
+  return z===0 || (z>=58 && z<=71) || z>86
+}
+
 function molecule(s: Structure, o: Options): Recommendation[] {
   const acc = o.priority === 'accuracy'
   const symbols = Object.keys(s.counts)
-  const unsupported = symbols.filter(s => {
-    const z = atomicNumber(s)
-    return z === 0 || (z >= 58 && z <= 71) || z > 86
-  })
+  const unsupported = symbols.filter(lacksDefaultBasis)
   const basis = acc ? 'def2-TZVP' : 'def2-SVP'
   const rows = [
     entry(msg('計算ソフト・基底関数'), unsupported.length ? msg('PySCF · 元素別の基底を確認') : 'PySCF · ' + basis,
@@ -88,26 +90,34 @@ function mesh(cell: number[][] | null, axes: boolean[], spacing: number) {
   return reciprocal.map((v, i) => axes[i] ? Math.max(1, Math.ceil(2*Math.PI*Math.hypot(...v)/(volume*spacing))) : 1)
 }
 
-function periodic(s: Structure, o: Options, estimate?: Estimate): Recommendation[] {
-  const acc = o.priority === 'accuracy'
+export function planeWaveSettings(s: Structure, o: Options, estimate?: Estimate) {
+  const acc=o.priority==='accuracy'
   const table: Record<string, Potential> = acc ? precision : efficiency
-  const family = 'SSSP 1.3.0 PBE ' + (acc ? 'Precision' : 'Efficiency')
   const symbols = Object.keys(s.counts)
   const missing = symbols.filter(e => !Object.hasOwn(table, e))
   const potentials = symbols.filter(e => Object.hasOwn(table, e)).map(e => table[e])
   const complete = !missing.length && potentials.length > 0
+  const character = estimate?.character ?? o.electronic
+  const spacing = character === 'insulator' ? (acc ? 0.15 : 0.25) : (acc ? 0.12 : 0.18)
+  const grid = mesh(s.cell, o.pbc, spacing)
+  return {missing,potentials,complete,character,spacing,grid,
+    wfc:complete ? Math.max(...potentials.map(p=>p.cutoff_wfc)) : null,
+    rho:complete ? Math.max(...potentials.map(p=>p.cutoff_rho)) : null}
+}
+
+function periodic(s: Structure, o: Options, estimate?: Estimate): Recommendation[] {
+  const acc = o.priority === 'accuracy'
+  const family = 'SSSP 1.3.0 PBE ' + (acc ? 'Precision' : 'Efficiency')
+  const {missing,potentials,complete,character,spacing,grid,wfc,rho} = planeWaveSettings(s,o,estimate)
   const rows = [
     entry(msg('計算ソフト・基底関数'), msg('Quantum ESPRESSO · 平面波'), msg('周期境界条件のもとで pw.x を使用します。平面波基底の大きさはエネルギーカットオフで制御します。'), msg('非周期方向を含むセルでは真空厚も変え、周期像の影響を確認してください。'), qe),
     entry(msg('交換相関汎関数'), 'PBE', msg('SSSPのPBE擬ポテンシャルが生成された交換相関汎関数とそろえます。'), msg('ギャップの定量評価では実験値やハイブリッド汎関数による計算も照合してください。'), qe),
     entry(msg('擬ポテンシャル'), family, potentials.map(p => pseudoType(p) + ' · ' + p.filename).concat(missing.map(e => e + msg(' · 収録なし'))).join('\n') || msg('元素情報を確認してください。'),
       msg('UPFの元素・汎関数・価電子構成を配布表と照合してください。表の出典は Prandini ほか、Materials Cloud（CC BY 4.0）です。'), sssp),
-    entry(msg('平面波カットオフ'), complete ? 'ecutwfc = ' + Math.max(...potentials.map(p => p.cutoff_wfc)) + ' Ry / ecutrho = ' + Math.max(...potentials.map(p => p.cutoff_rho)) + ' Ry' : msg('全元素の推奨値を確認'),
+    entry(msg('平面波カットオフ'), complete ? 'ecutwfc = ' + wfc + ' Ry / ecutrho = ' + rho + ' Ry' : msg('全元素の推奨値を確認'),
       complete ? msg('構成元素のSSSP推奨値から、波動関数と電荷密度それぞれの最大値を採用しました。') : msg('表にない元素の擬ポテンシャルを選び、推奨値をそろえてください。'),
       msg('k点を固定し、両カットオフを上げたときのエネルギー差・力・応力を用途に応じて確認してください。'), sssp),
   ]
-  const character = estimate?.character ?? o.electronic
-  const spacing = character === 'insulator' ? (acc ? 0.15 : 0.25) : (acc ? 0.12 : 0.18)
-  const grid = mesh(s.cell, o.pbc, spacing)
   rows.push(entry(msg('SCFのk点'), grid ? grid.join(' × ') + msg(' · Γ中心') : msg('格子ベクトルを確認'), grid ? msg('目標間隔 ') + spacing + msg(' Å⁻¹ を目安に、各逆格子ベクトル長を間隔で割って切り上げました。非周期方向は1点です。') : msg('逆格子を得るために、独立な3本の格子ベクトルが必要です。'), msg('QEの自動メッシュではシフトを 0 0 0 に指定し、周期方向を一段密にして目的量を比較してください。'), qe))
   if (estimate?.character === 'insulator' && !estimate.reference) rows.push(entry(msg('電子占有'),msg('予備SCF · cold smearing 0.01 Ry'),
     t('非金属候補ですが、初回は小幅のスメアリングで占有を確認します。','For this tentative nonmetal, check occupations with a small smearing width first.'),
@@ -117,7 +127,7 @@ function periodic(s: Structure, o: Options, estimate?: Estimate): Recommendation
   if (o.task === 'levels') rows.push(entry(msg('バンド分散'), 'scf → bands → bands.x', msg('均一メッシュで収束した密度を使い、次に対称線に沿って固有値を求めます。'), msg('結晶相と逆格子の座標規約に合う対称線経路を文献と照合し、空バンド数 nbnd を増やして必要なエネルギー範囲を含めてください。'), 'https://www.quantum-espresso.org/Doc/pw_user_guide/node10.html'))
   else if (o.task === 'optimize') rows.push(entry(msg('構造最適化'), o.relaxCell ? msg('vc-relax · 原子位置とセル') : msg('relax · 原子位置'), o.relaxCell ? msg('セル形状と体積を含めて最適化するため、力と応力を評価します。') : msg('格子を固定し、力に沿って原子位置を更新します。'), o.relaxCell && o.pbc.some(v => !v) ? msg('cell_dofree で物理的に緩和する方向を指定し、真空厚を固定してください。') : msg('最大力と全エネルギー差を確認し、セル緩和ではカットオフに対する残留応力も確認してください。'), qe))
   else rows.push(entry(msg('一点エネルギー'), "calculation = 'scf'", msg('固定した原子位置と格子で全エネルギーを求めます。'), msg('比較する構造間で擬ポテンシャル、カットオフ、k点密度をそろえてください。'), qe))
-  const z = symbols.map(atomicNumber)
+  const z = Object.keys(s.counts).map(atomicNumber)
   if (z.some(n => (n >= 21 && n <= 30) || (n >= 39 && n <= 48) || (n >= 57 && n <= 80) || (n >= 89 && n <= 112))) rows.push(entry(msg('磁性・局在電子'), msg('初期磁化と相の文献を照合'), msg('d・f元素を含む系では、同じ組成でも磁気秩序や局在化によって電子状態が変わります。'), msg('非磁性・強磁性・反強磁性の候補を比較します。DFT+Uを検討する場合は同じ酸化状態・投影法でのU値と根拠を確認してください。'), qe))
   if (z.some(n => n >= 49)) rows.push(entry(msg('相対論効果'), msg('SOCの必要性を確認'), msg('重元素のバンド端ではスピン軌道相互作用が効く場合があります。'), msg('同じ相の文献を確認し、SOCを扱う場合は対応する完全相対論的UPFと noncolin・lspinorb を用いて比較してください。'), qe))
   return rows

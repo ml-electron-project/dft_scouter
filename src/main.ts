@@ -3,6 +3,7 @@ import '@fontsource-variable/space-grotesk/index.css'
 import type { Structure } from './parser'
 import { recommend, recommendedCode } from './rules'
 import { notices } from './notices'
+import { runtimeEstimate } from './runtime'
 import { samples } from './samples'
 
 type Options = Parameters<typeof recommend>[1]
@@ -165,7 +166,7 @@ function renderControls() {
 }
 
 function renderResults() {
-  const entries=recommend(structure,options)
+  const entries=[runtimeEstimate(structure,options), ...recommend(structure,options)]
   results.replaceChildren()
   const method = recommendedCode(structure,options)
   const taskName = {energy:'一点エネルギー',optimize:'構造最適化',levels:options.system==='molecule'?'分子軌道準位':'バンド'}[options.task]
