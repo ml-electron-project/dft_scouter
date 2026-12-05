@@ -77,7 +77,7 @@ function initial(format: string): Structure {
   return {format, counts:{}, atoms:0, formula:'', cell:null, pbc:[false,false,false], warnings:[]}
 }
 function add(s: Structure, symbol: string, count=1, occupancy=1) {
-  s.counts[symbol] = (s.counts[symbol] || 0) + count*occupancy
+  if (occupancy>0) s.counts[symbol] = (s.counts[symbol] || 0) + count*occupancy
   s.atoms += count
 }
 function closeFractional(a: number[], b: number[], tolerance=0.001) {
@@ -354,6 +354,7 @@ async function cif(file:Blob,progress:Progress) {
     }
   })
   if(!s.atoms)throw Error('CIFに原子座標のループがありません。')
+  if(!Object.keys(s.counts).length)throw Error('すべてのサイトの占有率が0です。原子を含む構造を選んでください。')
   if(missingSym)throw Error('対称操作とサイト多重度が不足しています。完全な対称操作を含むCIF、または全原子を明示したP1形式に変換してください。')
   if(s.partial)s.warnings.push('部分占有を含みます。原子数は展開後のサイト数、組成は占有率を加味した値です。計算前に秩序構造やスーパーセルを定義してください。')
   if(completePositions && !s.partial) s.slab=vacuum.slab()
@@ -420,11 +421,17 @@ async function molfile(reader: LineReader, name: string) {
 export async function parseStructure(file:Blob,name:string,onProgress:Progress=()=>{}):Promise<Structure> {
   const prefix=await file.slice(0,4096).text()
   if(!file.size)throw Error('空のファイルです。')
+  const header=prefix.split(/\r?\n/)
+  const firstContent=header.map(line=>line.trim()).find(line=>line && !line.startsWith('#')) ?? ''
   let s:Structure
-  if(/\.cif$/i.test(name)||/^\s*data_/im.test(prefix)) s=await cif(file,onProgress)
-  else if(/\.(?:mol|sdf|sd)$/i.test(name)||/V(?:2000|3000)\s*$/.test(prefix.split(/\r?\n/)[3]??'')) s=await molfile(lines(file,onProgress),name)
-  else if(/\.(?:ext)?xyz$/i.test(name)||/^\s*\d+\s*\r?\n/.test(prefix)&&!/(?:poscar|contcar|\.vasp)/i.test(name)) s=await xyz(lines(file,onProgress))
-  else if(/(?:poscar|contcar|\.vasp$)/i.test(name)||prefix.split(/\r?\n/)[2]?.trim().split(/\s+/).length===3)s=await poscar(lines(file,onProgress))
+  if(/\.cif$/i.test(name)) s=await cif(file,onProgress)
+  else if(/\.(?:mol|sdf|sd)$/i.test(name)) s=await molfile(lines(file,onProgress),name)
+  else if(/\.(?:ext)?xyz$/i.test(name)) s=await xyz(lines(file,onProgress))
+  else if(/(?:poscar|contcar|\.vasp$)/i.test(name)) s=await poscar(lines(file,onProgress))
+  else if(/V(?:2000|3000)\s*$/.test(header[3]??'')) s=await molfile(lines(file,onProgress),name)
+  else if(/^data_/i.test(firstContent)) s=await cif(file,onProgress)
+  else if(/^\s*\d+\s*$/.test(header[0])) s=await xyz(lines(file,onProgress))
+  else if(header[2]?.trim().split(/\s+/).length===3) s=await poscar(lines(file,onProgress))
   else throw Error('XYZ・拡張XYZ・MOL・SDF・CIF・POSCAR形式の構造を選んでください。')
   const composition=Object.entries(s.counts)
   if(!s.pbc.some(Boolean)) {

@@ -31,14 +31,21 @@ const elements = 'H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr 
 const atomicNumber = (symbol: string) => elements.indexOf(symbol) + 1
 const entry = (title: string, value: string, reason: string, check: string, source: string): Recommendation => ({ title, value, reason, check, source })
 
-function spinSetting(structure: Structure, { charge, multiplicity }: Options) {
+export function inconsistentSpin(structure: Structure, {charge,multiplicity}:Options) {
+  if(charge===null || multiplicity===null || structure.partial) return false
   const electrons = Object.entries(structure.counts).reduce((n, [symbol, count]) => n + atomicNumber(symbol) * count, 0) - (charge ?? 0)
+  const spin=multiplicity-1
+  return !Number.isInteger(charge) || !Number.isInteger(spin) || spin<0 || electrons<1 || spin>electrons || (electrons-spin)%2!==0
+}
+
+function spinSetting(structure: Structure, options: Options) {
+  const {charge,multiplicity}=options
   const knownComposition = Object.keys(structure.counts).every(s => atomicNumber(s) > 0) && !structure.partial
   if (!knownComposition || charge === null || multiplicity === null) {
     return entry(msg('電荷とスピン'), msg('電荷・多重度を確認'), msg('分子の組成だけでは電荷や開殻状態を一意に決められません。'), msg('化学種の電荷と基底状態の多重度を文献で確認し、条件に入力してください。'), gto)
   }
   const spin = multiplicity - 1
-  if (!Number.isInteger(charge) || !Number.isInteger(spin) || spin < 0 || electrons < 1 || spin > electrons || (electrons - spin) % 2 !== 0) {
+  if (inconsistentSpin(structure,options)) {
     return entry(msg('電荷とスピン'), msg('電荷・多重度を再確認'), msg('指定した電荷と多重度が組成の電子数と整合しません。'), msg('電子数 N に対し、多重度 M は N − (M − 1) が非負の偶数となる正の整数です。'), gto)
   }
   return entry(msg('電荷とスピン'), (spin === 0 ? msg('RKS（閉殻の候補）') : msg('UKS（開殻）')) + ' · spin = ' + spin, msg('指定した多重度から PySCF の mol.spin = 2S = 多重度 − 1 を設定します。'), spin === 0 ? msg('開殻一重項が疑われる系では、軌道の安定性と別の初期スピン配置も比較してください。') : msg('初期スピン配置を変え、収束したエネルギーと ⟨S²⟩ を比較してください。'), gto)

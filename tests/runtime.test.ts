@@ -47,3 +47,11 @@ test('optional CPU and memory use independent defaults and support cluster total
     assert.match(runtimeEstimate(s,defaults,hardware).value,/入力値/)
   }
 })
+
+test('impossible spin and extreme CPU extrapolation withhold time until corrected',async()=>{
+  const h={...await load('water'),atoms:1,counts:{H:1}}
+  assert.match(runtimeEstimate(h,defaults).value,/多重度を再確認/)
+  const doublet={...defaults,multiplicity:2}
+  assert.match(runtimeEstimate(h,doublet,{cores:65536}).value,/範囲外/)
+  assert.match(runtimeEstimate(h,doublet).value,/秒/)
+})

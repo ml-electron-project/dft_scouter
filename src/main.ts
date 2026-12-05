@@ -88,7 +88,7 @@ function renderSummary() {
   const root = get('summary')
   const cell = structure.cell?.map(row => Math.hypot(...row).toFixed(3)).join(' × ')
   root.replaceChildren(el('strong', structure.formula), el('p', fileName),
-    el('p', `${msg(structure.format)} · ${structure.atoms.toLocaleString(document.documentElement.lang)} ${t('原子', 'atoms')}`))
+    el('p', `${msg(structure.format)} · ${structure.atoms.toLocaleString(document.documentElement.lang)} ${structure.partial ? t('サイト','sites') : t('原子', 'atoms')}`))
   if (structure.asymmetricSites !== undefined) root.append(el('p', t(`非対称単位 ${structure.asymmetricSites} サイト · 展開後 ${structure.atoms} サイト`, `Asymmetric sites: ${structure.asymmetricSites} · Expanded sites: ${structure.atoms}`)))
   if (cell) root.append(el('p', `${t("格子長","Lattice lengths")}  ${cell} Å`))
   if (structure.reference) root.append(el('p', `${t("参照構造と一致","Reference match")} · ${structure.reference === 'Si' ? msg('Si ダイヤモンド構造') : msg('Al 面心立方構造')}`))
@@ -188,7 +188,7 @@ function renderResults() {
     msg('周期方向 ')+['a','b','c'].filter((_,i)=>options.pbc[i]).join(msg('・')))
   if(options.system==='periodic' && options.electronic!=='unknown') conditions.push(msg(electronicEdited ? '電子的性質は利用者が指定' : structure.reference ? '電子的性質は参照結晶から推定' : '電子的性質は未判定'))
   if(options.system==='molecule') conditions.push(`${msg('全電荷')} ${options.charge ?? msg('未指定')} · ${msg('スピン多重度')} ${options.multiplicity ?? msg('未指定')}`)
-  const paragraphs=[`# DFT scountor · ${structure.formula}`, `${t("入力","Input")}: ${fileName} (${msg(structure.format)}, ${structure.atoms} ${t('原子', 'atoms')})`,conditions.join(' / '),...structure.warnings.map(msg)]
+  const paragraphs=[`# DFT scountor · ${structure.formula}`, `${t("入力","Input")}: ${fileName} (${msg(structure.format)}, ${structure.atoms} ${structure.partial ? t('サイト','sites') : t('原子', 'atoms')})`,conditions.join(' / '),...structure.warnings.map(msg)]
   if (structure.slab) paragraphs.push(slabEvidence())
   results.append(el('p',conditions.join(' · '),'condition-summary'))
   for (const entry of entries) {

@@ -108,3 +108,14 @@ test('supports explicit atoms in V2000 SDF and V3000 MOL and warns on 2D and col
   const v3='sample\n3D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 2 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 Na 0 0 0 0 CHG=1\nM  V30 2 Cl 0 0 2 0 CHG=-1\nM  V30 END ATOM\nM  V30 END CTAB\nM  END'
   assert.deepEqual((await parse(v3,'salt.mol')).counts,{Na:1,Cl:1})
 })
+
+test('XYZ comment may start with a CIF data block name',async()=>{
+  assert.equal((await parse('1\ndata_water\nO 0 0 0')).formula,'O')
+})
+test('zero occupancy is a vacant site, not a chemical species',async()=>{
+  const input=cifHead+'_space_group_IT_number 1\n'+sites+'_atom_site_occupancy\nSi1 0 0 0 0\n'
+  await assert.rejects(parse(input,'vacant.cif'),/占有率が0/)
+  const mixed=await parse(input+'Ge1 .5 .5 .5 .5','mixed.cif')
+  assert.deepEqual(mixed.counts,{Ge:.5})
+  assert.equal(mixed.atoms,2)
+})

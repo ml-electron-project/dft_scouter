@@ -1,7 +1,7 @@
 import { estimateElectronic } from './electronic'
-import { t } from './language'
+import { msg, t } from './language'
 import type { Structure } from './parser'
-import { lacksDefaultBasis, planeWaveSettings, recommendedCode, type Options, type Recommendation } from './rules'
+import { inconsistentSpin, lacksDefaultBasis, planeWaveSettings, recommendedCode, type Options, type Recommendation } from './rules'
 
 // Planning envelopes for one converged SCF on the paired CPU allocation.
 // These are intentionally broad engineering assumptions, not fitted benchmark data.
@@ -50,6 +50,10 @@ export function runtimeEstimate(s:Structure,o:Options,hardwareInput:HardwareInpu
       (memoryGiB!==undefined && (!Number.isFinite(memoryGiB) || memoryGiB<=0))) {
     return {title,value:t('入力値を確認してください','Check hardware inputs'),
       reason:t('コア数は正の整数、メモリは0より大きい数で入力してください。','Enter a positive whole number of cores and a memory capacity greater than zero.'),check:'',source:''}
+  }
+  if(o.system==='molecule' && inconsistentSpin(s,o)) {
+    return {title,value:msg('電荷・多重度を再確認'),reason:msg('指定した電荷と多重度が組成の電子数と整合しません。'),
+      check:msg('電子数 N に対し、多重度 M は N − (M − 1) が非負の偶数となる正の整数です。'),source:'https://pyscf.org/user/gto.html'}
   }
   if(s.partial) return unavailable(t('部分占有を具体的なスーパーセルに展開してから、原子数と必要メモリを見積もります。','Resolve partial occupations into an explicit supercell before sizing the run.'))
   let tier:Tier|undefined
@@ -109,6 +113,13 @@ export function runtimeEstimate(s:Structure,o:Options,hardwareInput:HardwareInpu
     const referenceMemory=tier.ram*tier.nodes
     const availableCores=cores ?? referenceCores
     const availableMemory=memoryGiB ?? referenceMemory
+    // Far outside the reference allocation, the parallel-efficiency model is untested.
+    if(availableCores>8*referenceCores) {
+      return {title,value:t('コア数の試算範囲外','Core count outside estimate range'),
+        reason:t(`指定${availableCores}物理コア、RAM ${availableMemory} GiB。標準構成（${standard}）の8倍を超える並列数では時間の外挿を保留します。`,
+          `Requested: ${availableCores} physical cores, ${availableMemory} GiB RAM. Above eight times the reference allocation (${standard}), this model withholds the time projection.`),
+        check:pilot,source}
+    }
     const scale=0.2+0.8*referenceCores/availableCores
     low*=scale
     high*=scale

@@ -196,6 +196,7 @@ const english: Record<string, string> = {
   "MOLの終端 M  END が見つかりません。": "Missing M  END terminator in the MOL record.",
   "2D図または平面座標です。計算前に3D配座と水素原子を確認してください。": "This is a 2D drawing or a planar coordinate set. Verify the 3D conformer and hydrogen atoms before calculation.",
   "組成は明示された原子のみです。省略水素、形式電荷、多重度を確認してください。": "The composition counts explicit atoms only. Check implicit hydrogens, formal charge and spin multiplicity.",
+  "すべてのサイトの占有率が0です。原子を含む構造を選んでください。": "All sites have zero occupancy. Choose a structure containing atoms.",
   "Markdownをコピー": "Copy Markdown"
 }
 
