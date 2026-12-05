@@ -1,4 +1,4 @@
-import { msg } from './language'
+import { msg, t } from './language'
 import type { Structure } from './parser'
 import efficiency from './data/efficiency.json'
 import precision from './data/precision.json'
@@ -118,8 +118,52 @@ function periodic(s: Structure, o: Options): Recommendation[] {
   return rows
 }
 
+// A UI routing threshold, not a performance crossover or a solver limit.
+const largeSystemAtoms = 1000
+const openmxManual = 'https://openmx-square.org/openmx_man4.0/s27_on-methods.html'
+const openmxKeywords = 'https://openmx-square.org/openmx_man4.0/s8_2_keywords.html'
+
+export function recommendedCode(structure: Structure, options: Options) {
+  if (structure.atoms >= largeSystemAtoms) return 'OpenMX'
+  return options.system === 'periodic' ? 'Quantum ESPRESSO' : 'PySCF'
+}
+
+function localizedOrbitals(s: Structure, o: Options): Recommendation[] {
+  const rows = [
+    entry(msg('計算ソフト・基底関数'), 'OpenMX · LCAO (PAO)',
+      t('1,000原子以上では局在した数値原子軌道と近似O(N)ソルバーを第一候補にします。実際の速度は系・基底・並列環境に依存します。',
+        'At 1,000 atoms or more, consider localized numerical atomic orbitals and an approximate O(N) solver first. Performance depends on the system, basis and hardware.'),
+      t('代表的な小さい系で対角化と比較し、時間・メモリ・エネルギー差・力を測定してください。','Benchmark against diagonalization on a smaller representative system. Compare time, memory, energy differences and forces.'),openmxManual),
+    entry(t('固有値ソルバー','Eigensolver'), 'scf.EigenvalueSolver   DC-LNO',
+      t('OpenMX 4.0が推奨する分割統治法です。局所クラスターを切り出す近似により、固定した局所範囲で線形スケーリングを狙います。','OpenMX 4.0 recommends this divide-and-conquer solver. It targets linear scaling at a fixed local cluster size.'),
+      t('orderN.HoppingRanges を増やして目的量の収束を確認してください。金属ではより大きい局所範囲が必要な場合があります。','Increase orderN.HoppingRanges and check the target quantity. Metals may require larger local clusters.'),openmxManual),
+    entry(t('基底・擬ポテンシャル・積分格子','Basis, pseudopotentials and grid'), 'PBE · PAO / VPS',
+      t('OpenMXのデータベースで各元素のPAOと対応するノルム保存擬ポテンシャルを選択し、価電子と相対論の扱いを照合します。','Choose compatible PAOs and norm-conserving pseudopotentials from the OpenMX database for every element. Check valence and relativistic treatment.'),
+      o.priority==='accuracy' ? t('PAOの軌道数と局在半径、実空間格子の scf.energycutoff を個別に増やし、力とエネルギー差を検証してください。','Increase PAO multiplicities, orbital radii and the real-space grid cutoff scf.energycutoff separately. Check forces and energy differences.') : t('各元素の標準PAOから始め、より大きな基底と細かい積分格子で代表構造を再計算してください。','Start with standard element-specific PAOs. Recalculate a representative structure with a larger basis and finer grid.'),openmxKeywords)
+  ]
+  if(o.system==='molecule') rows.push(entry(msg('電荷とスピン'),t('全電荷・スピン・孤立境界の確認','Check charge, spin and isolated boundaries'),
+    t('孤立系を表すセルと真空を用意し、分子の電荷・スピン状態を指定します。','Provide a cell with sufficient vacuum and specify the molecular charge and spin state.'),
+    t('周期像の影響をセルサイズで検証し、開殻系では初期磁化を変えて比較してください。','Test periodic-image effects with increasing cell size and compare initial magnetizations for open-shell systems.'),openmxKeywords))
+  if(o.task==='levels') rows.push(entry(t('バンド・準位','Bands and levels'),t('O(N)で密度を求め、スペクトルは別途検証','Converge the density, then verify the spectrum'),
+    t('局所クラスターの固有値を全系のバンド分散や分子軌道準位として読むことはできません。','Local cluster eigenvalues do not directly give whole-system band dispersion or molecular orbital energies.'),
+    t('周期系では代表セルのBand計算と適切なk経路、孤立系では代表モデルのCluster対角化で必要な固有値を確認してください。','Check periodic bands with a representative cell, the Band solver and an appropriate k path. For isolated systems, check levels using Cluster diagonalization on a tractable model.'),openmxKeywords))
+  else if(o.task==='optimize') rows.push(entry(msg('構造最適化'),t('力の収束を先に確認','Converge forces before relaxation'),
+    t('局所範囲や基底による力の変化が最適化の許容誤差を下回る条件を選びます。','Choose the basis and cluster size so changes in forces are below the relaxation tolerance.'),
+    o.relaxCell && o.system==='periodic' ? t('セル緩和では応力も収束させ、真空方向を固定してください。','For cell relaxation, converge stress and constrain any vacuum direction.') : t('代表構造で原子に働く力を対角化の結果と照合してください。','Compare forces against diagonalization on a representative structure.'),openmxManual))
+  return rows
+}
+
 export function recommend(structure: Structure, options: Options): Recommendation[] {
-  const rows = options.system === 'periodic' ? periodic(structure, options) : molecule(structure, options)
+  const rows = recommendedCode(structure,options)==='OpenMX' ? localizedOrbitals(structure,options)
+    : options.system === 'periodic' ? periodic(structure, options) : molecule(structure, options)
+  if (options.system==='periodic' && options.pbc.filter(Boolean).length===2) {
+    const axis='abc'[options.pbc.indexOf(false)]
+    rows.push(entry(t('表面・薄膜モデル','Surface or thin-film model'),
+      t('面外方向','Out-of-plane direction')+' · '+axis,
+      t('面内の周期性を保ち、スラブ厚と真空厚を別々に増やして目的量を比較します。','Keep in-plane periodicity and converge slab thickness and vacuum spacing independently.'),
+      t('k点を使う計算では面外を1点にします。非対称スラブでは双極子補正の必要性も確認してください。','For k-sampled calculations use one point out of plane. Check whether an asymmetric slab needs a dipole correction.'),
+      recommendedCode(structure,options)==='OpenMX' ? openmxKeywords : qe))
+  }
   if (structure.partial) rows.unshift(entry(msg('部分占有'), msg('占有配置のモデル化が必要'), msg('各サイトを明示的な原子または空孔として定義してから計算条件を確定します。'), msg('実験占有率を再現する秩序構造・スーパーセルを作成し、複数配置の結果を比較してください。'), qe))
   return rows
 }

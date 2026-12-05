@@ -1,7 +1,7 @@
 import { msg, t, setLanguage, type Language } from './language'
 import '@fontsource-variable/space-grotesk/index.css'
 import type { Structure } from './parser'
-import { recommend } from './rules'
+import { recommend, recommendedCode } from './rules'
 import { notices } from './notices'
 import { samples } from './samples'
 
@@ -61,7 +61,7 @@ function read(file: File) {
     options = {
       system: periodic ? 'periodic' : 'molecule', priority: 'speed', task: 'energy',
       electronic: structure.reference === 'Si' ? 'insulator' : structure.reference === 'Al' ? 'metal' : 'unknown',
-      pbc: [...structure.pbc], charge: null, multiplicity: null, relaxCell: false
+      pbc: structure.pbc.map((value,i)=>value && i!==structure.slab?.axis), charge: null, multiplicity: null, relaxCell: false
     }
     stop('読み込みが完了しました。')
     renderSummary()
@@ -73,6 +73,16 @@ function read(file: File) {
   job.postMessage({file})
 }
 
+function slabEvidence() {
+  if (structure.slab) {
+    const axis='abc'[structure.slab.axis]
+    const gap=structure.slab.gap
+    return gap===undefined ? t(`2方向の周期境界を指定した薄膜モデル。面外方向: ${axis}`,`Two periodic directions specified. Out-of-plane direction: ${axis}`)
+      : t(`スラブ候補 · 逆格子${axis}軸に沿った原子間の空白は約${gap.toFixed(1)} Å。8 Å以上かつ軸方向のセル厚の35%以上の空白が1方向にある場合の推定です。層状バルクの場合は周期方向を修正してください。`,`Possible slab · empty gap along the ${axis} reciprocal direction ≈ ${gap.toFixed(1)} Å. One direction has a gap of at least 8 Å spanning at least 35% of the cell height. Restore periodicity below for a layered bulk crystal.`)
+  }
+  return ''
+}
+
 function renderSummary() {
   const root = get('summary')
   const cell = structure.cell?.map(row => Math.hypot(...row).toFixed(3)).join(' × ')
@@ -81,6 +91,7 @@ function renderSummary() {
   if (structure.asymmetricSites !== undefined) root.append(el('p', t(`非対称単位 ${structure.asymmetricSites} サイト · 展開後 ${structure.atoms} サイト`, `Asymmetric sites: ${structure.asymmetricSites} · Expanded sites: ${structure.atoms}`)))
   if (cell) root.append(el('p', `${t("格子長","Lattice lengths")}  ${cell} Å`))
   if (structure.reference) root.append(el('p', `${t("参照構造と一致","Reference match")} · ${structure.reference === 'Si' ? msg('Si ダイヤモンド構造') : msg('Al 面心立方構造')}`))
+  if (structure.slab) root.append(el('p', slabEvidence()))
   for (const warning of structure.warnings) root.append(el('p', msg(warning), 'notice'))
 }
 
@@ -156,7 +167,7 @@ function renderControls() {
 function renderResults() {
   const entries=recommend(structure,options)
   results.replaceChildren()
-  const method = options.system==='molecule'?'PySCF':'Quantum ESPRESSO'
+  const method = recommendedCode(structure,options)
   const taskName = {energy:'一点エネルギー',optimize:'構造最適化',levels:options.system==='molecule'?'分子軌道準位':'バンド'}[options.task]
   const conditions = [method,msg(taskName),msg(options.priority==='speed'?'速度重視':'精度重視')]
   if(options.system==='periodic') conditions.push(msg(({unknown:'電子的性質は不明',metal:'金属',insulator:'半導体・絶縁体'})[options.electronic]),
@@ -164,6 +175,7 @@ function renderResults() {
   if(options.system==='periodic') conditions.push(msg(electronicEdited ? '電子的性質は利用者が指定' : structure.reference ? '電子的性質は参照結晶から推定' : '電子的性質は未判定'))
   else conditions.push(`${msg('全電荷')} ${options.charge ?? msg('未指定')} · ${msg('スピン多重度')} ${options.multiplicity ?? msg('未指定')}`)
   const paragraphs=[`# DFT scountor · ${structure.formula}`, `${t("入力","Input")}: ${fileName} (${msg(structure.format)}, ${structure.atoms} ${t('原子', 'atoms')})`,conditions.join(' / '),...structure.warnings.map(msg)]
+  if (structure.slab) paragraphs.push(slabEvidence())
   results.append(el('p',conditions.join(' · '),'condition-summary'))
   for (const entry of entries) {
     const details=el('details',undefined,'result-row')

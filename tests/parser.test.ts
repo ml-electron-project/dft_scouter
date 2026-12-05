@@ -80,3 +80,31 @@ test('streaming parser handles a line split over chunk boundaries',async()=>{
   assert.equal(progress.at(-1),1)
   assert.ok(progress.some(n=>n>0&&n<1))
 })
+
+test('detects a wrapped slab in an oblique POSCAR; rejects ambiguous vacuum in multiple axes', async () => {
+  const model = (a:number,b:number) => `slab\n1\n${a} 0 0\n0 ${b} 0\n8 0 24\nAl\n4\nDirect\n0 0 .98\n.5 0 .02\n0 .5 .06\n.5 .5 .10`
+  const slab=await parse(model(4,4),'POSCAR')
+  assert.equal(slab.slab?.axis,2)
+  assert.ok(Math.abs(slab.slab!.gap! - 21.12)<.1)
+  assert.equal((await parse(model(24,24),'POSCAR')).slab,undefined)
+  assert.equal((await parse('2\nLattice="4 0 0 0 4 0 24 0 25" pbc="T F T"\nC 0 0 1\nC 0 1 2')).slab?.axis,1)
+})
+
+test('CIF slab detection uses symmetry-expanded positions',async()=>{
+  const cell=cifHead.replace('_cell_length_c 4','_cell_length_c 40')
+  const ops=Array.from({length:8},(_,i)=>`'x,y,z+${i}/8'`).join('\n')
+  const bulk=await parse(cell+'loop_\n_space_group_symop_operation_xyz\n'+ops+'\n'+sites+'Si1 0 0 0','test.cif')
+  assert.equal(bulk.slab,undefined)
+  const slab=await parse(cell+"_space_group_IT_number 1\n"+sites+'Si1 0 0 0','test.cif')
+  assert.equal(slab.slab?.axis,2)
+})
+
+test('supports explicit atoms in V2000 SDF and V3000 MOL and warns on 2D and collections',async()=>{
+  const block='sample\nprogram 2D\n\n  2  0  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0\n    1.0000    0.0000    0.0000 O   0  0\nM  END\n'
+  const sdf=await parse(block+'$$$$\n'+block,'molecules.sdf')
+  assert.equal(sdf.formula,'CO')
+  assert.match(sdf.warnings.join(' '),/2D.*先頭|先頭.*2D/)
+  await assert.rejects(parse(block.replace('M  END',''),'bad.mol'),/終端/)
+  const v3='sample\n3D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 2 0 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 Na 0 0 0 0 CHG=1\nM  V30 2 Cl 0 0 2 0 CHG=-1\nM  V30 END ATOM\nM  V30 END CTAB\nM  END'
+  assert.deepEqual((await parse(v3,'salt.mol')).counts,{Na:1,Cl:1})
+})

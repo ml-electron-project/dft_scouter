@@ -65,3 +65,22 @@ test('slab relaxation protects vacuum and partial occupancy requests an explicit
   assert.match(rows[0].value, /モデル化/)
   assert.ok(rows.some(r => r.check.includes('cell_dofree')))
 })
+
+test('OpenMX is the first choice at the routing threshold for molecules and solids',()=>{
+  for(const options of [molecule,bulk]) {
+    assert.doesNotMatch(recommend({...crystal,atoms:999},options)[0].value,/OpenMX/)
+    const profile=recommend({...crystal,atoms:1000},{...options,task:'levels'})
+    assert.match(profile[0].value,/OpenMX.*LCAO/)
+    assert.match(JSON.stringify(profile),/DC-LNO/)
+    assert.match(JSON.stringify(profile),/固有値/)
+    assert.doesNotMatch(JSON.stringify(profile),/ecutwfc|def2-SVP/)
+  }
+})
+
+test('slab settings follow the selected axes including user overrides',()=>{
+  const slab={...crystal,slab:{axis:0,gap:12}}
+  const result=recommend(slab,{...bulk,pbc:[false,true,true]})
+  assert.match(result.find(row=>row.title==='SCFのk点')!.value,/^1 × /)
+  assert.match(result.at(-1)!.value,/a$/)
+  assert.ok(!recommend(slab,bulk).some(row=>row.title==='表面・薄膜モデル'))
+})

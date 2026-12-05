@@ -1,3 +1,4 @@
+import { vacuumDetector } from './vacuum'
 export interface Structure {
   format: string
   counts: Record<string, number>
@@ -5,6 +6,7 @@ export interface Structure {
   atoms: number
   cell: number[][] | null
   pbc: boolean[]
+  slab?: {axis:number, gap?:number}
   warnings: string[]
   reference?: 'Si' | 'Al'
   partial?: boolean
@@ -38,8 +40,10 @@ function checkCell(cell: number[][]) {
   if (!Number.isFinite(volume(cell)) || Math.abs(volume(cell)) < 1e-9) throw Error('格子ベクトルから有効なセル体積を求められません。')
   return cell
 }
-function fractional(point: number[], cell: number[][]) {
-  return cell.map((_, i) => dot(point, cross(cell[(i+1)%3], cell[(i+2)%3])) / volume(cell))
+function toFractional(cell: number[][]) {
+  const vol=volume(cell)
+  const dual=cell.map((_,i)=>cross(cell[(i+1)%3],cell[(i+2)%3]).map(x=>x/vol))
+  return (point:number[])=>dual.map(axis=>dot(axis,point))
 }
 
 async function* lines(blob: Blob, progress: Progress): LineReader {
@@ -135,14 +139,22 @@ async function xyz(reader: LineReader) {
     }
     if(species<0||position<0) throw Error('拡張XYZにはspecies列とpos列が必要です。')
   }
+  const convert=s.cell ? toFractional(s.cell) : null
+  const vacuum=s.cell ? vacuumDetector(s.cell) : null
   const points:number[][]=[]
   for(let i=0;i<count;i++) {
     const cols=words(await nextLine(reader))
     add(s,element(cols[species]??''))
     const xyz=triple(cols.slice(position,position+3))
-    if(count<=8 && s.cell) points.push(fractional(xyz,s.cell))
+    if(convert) {
+      const point=convert(xyz)
+      vacuum?.add(point)
+      if(count<=8) points.push(point)
+    }
   }
   for await(const rest of reader) if(rest.trim()) {s.warnings.push('複数フレームのうち先頭の構造を使用しました。');break}
+  if (s.pbc.filter(Boolean).length === 2) s.slab={axis:s.pbc.indexOf(false)}
+  else if (s.pbc.every(Boolean)) s.slab=vacuum?.slab()
   identify(s,points)
   return s
 }
@@ -170,10 +182,15 @@ async function poscar(reader: LineReader) {
   if(/^s/i.test(mode)) mode=(await nextLine(reader)).trim()
   if(!/^[dck]/i.test(mode)) throw Error('DirectまたはCartesianの座標指定が必要です。')
   const points:number[][]=[]
+  const convert=toFractional(s.cell)
+  const vacuum=vacuumDetector(s.cell)
   for(let i=0;i<s.atoms;i++) {
     const coords=triple(words(await nextLine(reader)))
-    if(s.atoms<=8)points.push(/^d/i.test(mode)?coords:fractional(coords.map((v,j)=>v*factors[j]),s.cell))
+    const point=/^d/i.test(mode)?coords:convert(coords.map((v,j)=>v*factors[j]))
+    vacuum.add(point)
+    if(s.atoms<=8)points.push(point)
   }
+  s.slab=vacuum.slab()
   identify(s,points)
   return s
 }
@@ -295,6 +312,9 @@ async function cif(file:Blob,progress:Progress) {
   const knownP1=groupTags.some(t=>/^(1|P1)$/i.test((values.get(t)??'').replace(/\s/g,'')))
   const points:number[][]=[]
   s.asymmetricSites=0
+  const convert=toFractional(s.cell)
+  const vacuum=vacuumDetector(s.cell)
+  let completePositions=true
   let missingSym=false
   await scanCif(lines(file,n=>progress(.5+.5*n)),tags=>{
     const ix=(tag:string)=>tags.indexOf('_atom_site_'+tag)
@@ -309,7 +329,7 @@ async function cif(file:Blob,progress:Progress) {
       const match=type>=0 ? raw.match(/^([a-z]{1,2})(?:[0-9.+-]+)?$/i) : raw.match(/^([A-Z][a-z]?)(?=[^a-zA-Z]|$)/)
       if(!match)throw Error('CIFの元素を特定できません。_atom_site_type_symbolに元素記号を明示してください。')
       const symbol=element(match[1][0].toUpperCase()+match[1].slice(1).toLowerCase())
-      const xyz=pos.map(i=>numeric(row[i])), site=direct?xyz:fractional(xyz,s.cell!)
+      const xyz=pos.map(i=>numeric(row[i])), site=direct?xyz:convert(xyz)
       let occ=1
       if(occupancy>=0) {
         if(row[occupancy]==='?' || row[occupancy]==='.')throw Error('占有率が不明です。占有率を確認したCIFを使用してください。')
@@ -326,6 +346,8 @@ async function cif(file:Blob,progress:Progress) {
       if(multValue!==null&&(!Number.isSafeInteger(multValue)||multValue<=0))throw Error('不正なサイト多重度です。')
       if(ops.length&&multValue!==null&&multValue!==sites.length)throw Error('CIFの対称操作による展開数とサイト多重度が一致しません。')
       if(!ops.length&&!knownP1&&multValue===null)missingSym=true
+      if (!ops.length && (multValue ?? 1)>1) completePositions=false
+      if (occ>0) for(const point of ops.length ? sites : [site]) vacuum.add(point)
       add(s,symbol,ops.length?sites.length:(multValue??1),occ)
       s.asymmetricSites!++
       if(s.atoms<=8)points.push(...(ops.length?sites:[site]))
@@ -334,7 +356,64 @@ async function cif(file:Blob,progress:Progress) {
   if(!s.atoms)throw Error('CIFに原子座標のループがありません。')
   if(missingSym)throw Error('対称操作とサイト多重度が不足しています。完全な対称操作を含むCIF、または全原子を明示したP1形式に変換してください。')
   if(s.partial)s.warnings.push('部分占有を含みます。原子数は展開後のサイト数、組成は占有率を加味した値です。計算前に秩序構造やスーパーセルを定義してください。')
+  if(completePositions && !s.partial) s.slab=vacuum.slab()
   identify(s,points)
+  return s
+}
+
+async function molfile(reader: LineReader, name: string) {
+  await nextLine(reader)
+  const header = await nextLine(reader)
+  await nextLine(reader)
+  const counts = await nextLine(reader)
+  const s = initial(/\.sd(?:f)?$/i.test(name) ? 'SDF' : 'MOL')
+  let nonzeroZ = false
+  function atom(symbol: string, coordinates: string[]) {
+    const [, , z] = triple(coordinates)
+    nonzeroZ ||= z !== 0
+    add(s, element(symbol))
+  }
+  let expected: number
+  if (/V2000\s*$/.test(counts)) {
+    const n = counts.slice(0,3).trim()
+    if (!/^\d+$/.test(n)) throw Error('MOLの原子数を確認してください。')
+    expected = Number(n)
+    for (let i=0; i<expected; i++) {
+      const line = await nextLine(reader)
+      atom(line.slice(31,34).trim(), [line.slice(0,10),line.slice(10,20),line.slice(20,30)].map(v=>v.trim()))
+    }
+  } else if (/V3000\s*$/.test(counts)) {
+    expected = 0
+    let inAtoms = false
+    for (;;) {
+      let line = await nextLine(reader)
+      if (!line.startsWith('M  V30 ')) throw Error('MOLの原子ブロックが不正です。')
+      line = line.slice(7)
+      while (line.endsWith('-')) {
+        const next = await nextLine(reader)
+        if (!next.startsWith('M  V30 ') || line.length+next.length>4*1024*1024) throw Error('MOLの原子ブロックが不正です。')
+        line=line.slice(0,-1)+next.slice(7)
+      }
+      const cols=words(line)
+      if (line==='END ATOM') break
+      if (inAtoms) atom(cols[1]??'',cols.slice(2,5))
+      else if (line==='BEGIN ATOM') inAtoms=true
+      else if (cols[0]==='COUNTS') expected=Number(cols[1])
+    }
+  } else throw Error('MOLまたはSDFはV2000・V3000形式を使用してください。')
+  if (!expected || expected!==s.atoms) throw Error('MOLの原子数を確認してください。')
+  let terminated=false
+  for await (const line of reader) {
+    if (/^M  END\s*$/.test(line)) terminated=true
+    if (line.trim()==='$$$$') {
+      if (!(await reader.next()).done) s.warnings.push('複数レコードのうち先頭の分子を使用しました。')
+      break
+    }
+  }
+  if (!terminated) throw Error('MOLの終端 M  END が見つかりません。')
+  if (/2D/i.test(header) || (!/3D/i.test(header) && !nonzeroZ))
+    s.warnings.push('2D図または平面座標です。計算前に3D配座と水素原子を確認してください。')
+  s.warnings.push('組成は明示された原子のみです。省略水素、形式電荷、多重度を確認してください。')
   return s
 }
 
@@ -343,9 +422,10 @@ export async function parseStructure(file:Blob,name:string,onProgress:Progress=(
   if(!file.size)throw Error('空のファイルです。')
   let s:Structure
   if(/\.cif$/i.test(name)||/^\s*data_/im.test(prefix)) s=await cif(file,onProgress)
+  else if(/\.(?:mol|sdf|sd)$/i.test(name)||/V(?:2000|3000)\s*$/.test(prefix.split(/\r?\n/)[3]??'')) s=await molfile(lines(file,onProgress),name)
   else if(/\.(?:ext)?xyz$/i.test(name)||/^\s*\d+\s*\r?\n/.test(prefix)&&!/(?:poscar|contcar|\.vasp)/i.test(name)) s=await xyz(lines(file,onProgress))
   else if(/(?:poscar|contcar|\.vasp$)/i.test(name)||prefix.split(/\r?\n/)[2]?.trim().split(/\s+/).length===3)s=await poscar(lines(file,onProgress))
-  else throw Error('XYZ・拡張XYZ・CIF・POSCAR形式の構造を選んでください。')
+  else throw Error('XYZ・拡張XYZ・MOL・SDF・CIF・POSCAR形式の構造を選んでください。')
   const composition=Object.entries(s.counts)
   if(!s.pbc.some(Boolean)) {
     // Hill ordering gives stable molecular formulae regardless of the input atom order.

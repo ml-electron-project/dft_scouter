@@ -159,3 +159,6 @@ dialog textarea {display:block; width:min(60ch,72vw); height:48vh; margin:10px 0
 .language-switch button { background:transparent; color:var(--muted); border:0; border-radius:4px; font-size:.8rem; padding:5px 9px; font-weight:600 }
 .language-switch button[aria-pressed=true] { background:var(--accent); color:white }
 @media(max-width:540px){.mast-tools .privacy{display:none}}
+.format-help { margin-top:8px; color:var(--muted); font-size:.8rem }
+.format-help summary {cursor:pointer; width:fit-content}
+.format-help p {margin-top:5px}

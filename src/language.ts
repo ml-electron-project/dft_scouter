@@ -183,12 +183,19 @@ const english: Record<string, string> = {
   "対称操作とサイト多重度が不足しています。完全な対称操作を含むCIF、または全原子を明示したP1形式に変換してください。": "Missing symmetry operations and site multiplicities. Supply a CIF with complete symmetry operations or a P1 file listing all atoms explicitly.",
   "部分占有を含みます。原子数は展開後のサイト数、組成は占有率を加味した値です。計算前に秩序構造やスーパーセルを定義してください。": "Partial occupancies detected. The atom count refers to expanded sites and the composition is occupancy-weighted. Define an ordered structure or supercell before running a calculation.",
   "空のファイルです。": "The file is empty.",
-  "XYZ・拡張XYZ・CIF・POSCAR形式の構造を選んでください。": "Choose an XYZ, extended XYZ, CIF or POSCAR structure file.",
+  "XYZ・拡張XYZ・MOL・SDF・CIF・POSCAR形式の構造を選んでください。": "Choose an XYZ, extended XYZ, MOL, SDF, CIF or POSCAR structure file.",
   "推奨設定は計算を始めるための目安です。対象の系と目的に合わせて収束性と妥当性を確認してください。本アプリの提供者は、推奨設定を用いた計算結果およびその利用について責任を負いません。": "Recommended settings are starting points. Check convergence and suitability for your system and objective. The provider accepts no responsibility for calculations based on these settings or for how their results are used.",
-  "本アプリではオープンソースのPySCFとQuantum ESPRESSOを推奨例として紹介しています。平面波計算ではVASP、分子系ではGaussianやORCAなど、利用可能なソフトもご検討ください。設定値を移す際は、単位や基底、擬ポテンシャルの違いを確認してください。": "The examples use the open-source codes PySCF and Quantum ESPRESSO. Consider software available to you, such as VASP for plane waves or Gaussian and ORCA for molecules. Check units, basis sets and pseudopotentials when transferring settings.",
+  "本アプリではオープンソースのPySCF・Quantum ESPRESSO・OpenMXを推奨例として紹介しています。平面波計算ではVASP、分子系ではGaussianやORCAなど、利用可能なソフトもご検討ください。設定値を移す際は、単位や基底、擬ポテンシャルの違いを確認してください。": "The examples use the open-source codes PySCF, Quantum ESPRESSO and OpenMX. Consider software available to you, such as VASP for plane waves or Gaussian and ORCA for molecules. Check units, basis sets and pseudopotentials when transferring settings.",
   "構造の解析はお使いの端末で行います。非常に大きなファイルはメモリやCPUを多く使用し、ブラウザや他のアプリの動作が遅くなることがあります。": "Analysis runs on your device. Very large files can use substantial memory and CPU time and may slow down your browser or other applications.",
   "構造ファイルの内容はブラウザ内で処理され、本アプリのサーバーに送信・保存されません。ただし、ご利用環境を含む通信の機密性は保証できません。機密情報を含む構造ファイルは入力しないでください。": "Structure files are processed in your browser. The app does not transmit them to or store them on a server. Communication confidentiality cannot be guaranteed in your environment. Do not enter confidential data.",
   "構造を読み取れませんでした。": "Could not read the structure.",
+  "MOLの原子数を確認してください。": "Check the atom count in the MOL record.",
+  "MOLの原子ブロックが不正です。": "Invalid MOL atom block.",
+  "MOLまたはSDFはV2000・V3000形式を使用してください。": "Use a V2000 or V3000 MOL/SDF file.",
+  "複数レコードのうち先頭の分子を使用しました。": "Only the first molecule in this collection was analyzed.",
+  "MOLの終端 M  END が見つかりません。": "Missing M  END terminator in the MOL record.",
+  "2D図または平面座標です。計算前に3D配座と水素原子を確認してください。": "This is a 2D drawing or a planar coordinate set. Verify the 3D conformer and hydrogen atoms before calculation.",
+  "組成は明示された原子のみです。省略水素、形式電荷、多重度を確認してください。": "The composition counts explicit atoms only. Check implicit hydrogens, formal charge and spin multiplicity.",
   "Markdownをコピー": "Copy Markdown"
 }
 

@@ -32,7 +32,10 @@
             <span class="drop-body"><strong data-en="Choose a structure file">構造ファイルを選択</strong><small data-en="or drag and drop it here">または、ここにドラッグ＆ドロップ</small></span>
             <span class="drop-arrow" aria-hidden="true">↗</span>
           </label>
-          <div class="formats" aria-label="対応形式" data-en-label="Supported formats">XYZ <b>·</b> extXYZ <b>·</b> CIF <b>·</b> POSCAR / CONTCAR</div>
+          <div class="formats" aria-label="対応形式" data-en-label="Supported formats">MOL / SDF <b>·</b> XYZ <b>·</b> extXYZ <b>·</b> CIF <b>·</b> POSCAR / CONTCAR</div>
+          <details class="format-help"><summary data-en="Which format should I download?">データベースから取得する形式</summary>
+            <p data-en="Crystals: choose CIF or POSCAR from Materials Project. Molecules: choose MOL (ChemSpider) or 3D conformer SDF (PubChem). MOL/SDF supports V2000 and V3000; for SDF collections, the first molecule is analyzed.">結晶はMaterials ProjectのCIFまたはPOSCAR、分子はChemSpiderのMOLやPubChemの3D配座SDFを選んでください。MOL／SDFはV2000・V3000に対応し、複数分子のSDFでは先頭の分子を解析します。</p>
+          </details>
         </div>
       </div>
       <figure class="crystal-figure">
@@ -58,7 +61,7 @@
       </div>
     </section>
   </main>
-  <footer class="shell foot"><span>DFT scountor</span><span>PySCF / Quantum ESPRESSO</span></footer>
+  <footer class="shell foot"><span>DFT scountor</span><span>PySCF / Quantum ESPRESSO / OpenMX</span></footer>
   <script type="module" src="/src/main.ts"></script>
   <script type="module">
     // The silicon figure shows all diamond-cubic lattice sites in one conventional cell.
